@@ -2633,3 +2633,9 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Verified by hand in Studio: "View test report" shows "Title and thumbnail A/B Test report — Test running…" with 3 distinct CH 88-98 thumbnails + 3 titles, ~14 days left. The box label "A/B Testing titles" is Studio's normal label, not a titles-only test.
 - PROMPT.md step 3: runner now confirms thumbnails via View test report (closes with X, never "Set this option"/"New test").
 - Pending: Dark Mage 111-114 dd-MYNlraeo (13:00Z), Mercenary 103-105 JJh3TQqX03g (15:00Z) left to the runner; nem5uWt4JMo still held for the DEMOND decision.
+
+### 2026-11-28 ~23:45Z — Owner: "I hope you are doing the manhwas and checking for new releases" — status check (read-only)
+- Running: chapter monitor (519 passes, 23 series, 0 failing, every 30 min); autopilot ON, engine "agent", 2 today, $0 spent; hand queue 17 waiting = only Solo Leveling: Ragnarok + Heavenly Demon (both "paused by you"), no writer claims.
+- Gap 1 (bug, not fixed): Asura-main series where MGeko backup lists a newer chapter, but autopilot row says "all caught up" (backup.added = []) and the project does not exist: Damn Reincarnation 102, Genius Blinker 104, Murim Login 255, Regressor's Tale 40, Former Supreme 26. Mount Hua 189 is "blocked" (failed 2× HTTP 403, download not falling back to MGeko).
+- Gap 2 (known limitation, memory 2026-11-16): WEBTOON-main series stop at WEBTOON's latest while MGeko is ahead: Mercenary 107-114 (Asura 115), Stellar 140-146, Extra's 125-132, Fog Land 49-63, Too Many Heroes 38-56. Numbering vs WEBTOON unchecked for most.
+- Nothing changed; waiting on owner go-ahead (fix = server code + deploy; catch-up = hand-written chapters, voice ~$0.09 each).
