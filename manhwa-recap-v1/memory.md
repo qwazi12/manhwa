@@ -2639,3 +2639,10 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Gap 1 (bug, not fixed): Asura-main series where MGeko backup lists a newer chapter, but autopilot row says "all caught up" (backup.added = []) and the project does not exist: Damn Reincarnation 102, Genius Blinker 104, Murim Login 255, Regressor's Tale 40, Former Supreme 26. Mount Hua 189 is "blocked" (failed 2× HTTP 403, download not falling back to MGeko).
 - Gap 2 (known limitation, memory 2026-11-16): WEBTOON-main series stop at WEBTOON's latest while MGeko is ahead: Mercenary 107-114 (Asura 115), Stellar 140-146, Extra's 125-132, Fog Land 49-63, Too Many Heroes 38-56. Numbering vs WEBTOON unchecked for most.
 - Nothing changed; waiting on owner go-ahead (fix = server code + deploy; catch-up = hand-written chapters, voice ~$0.09 each).
+
+### 2026-12-04 ~12:30Z — Owner: "where are the new chapters? Last post was 3 days ago" — writer queue was unattended
+- Cause: autopilot engine = "agent" (prepares free, waits for a Claude writer at /api/hand/queue, agent_fallback_hours 0). No writer session ran since ~11-23, so 21 autopilot chapters sat "waiting" (oldest TSM 146, 276 h). Last publish 11-30 03:09Z (MP 44-52): posting queue ran dry.
+- Correction to the 11-28 entry: the "Asura-main series stuck at all caught up" was NOT a bug — DR 102, Blinker 104, ML 255, Regressor 40, Former Supreme 26 were prepared and waiting in the writer queue.
+- Writer tooling restored to a durable folder ~/dev/manhwa-ops/hw (hand.py, AGENT_BRIEF.md, WRITER_PROMPT.txt from ~/dev/hw-backup, paths rewritten).
+- 10 writer agents started (2 chapters each, in order): Mercenary 107 + Extra 125; FV 373-374; Former Supreme 26-27; TMH 38-39; Regressor 40-41; ORV 318 + DK 99; MP 53 + DM 115; ML 255 + Blinker 104; DR 102 + Martial King 162; Fog Land 49 + TSM 153.
+- Not started: TSM 146 (orphan before posted 147-152), Solo Leveling 69-76 / Heavenly Demon 211-218 (paused by owner), Mount Hua 189-190 (blocked 403).
