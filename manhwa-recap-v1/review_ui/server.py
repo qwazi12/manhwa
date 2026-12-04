@@ -12450,8 +12450,9 @@ def _schedule_post_pass(now=None):
         if dec["action"] != "post":
             break
         it = dec["item"]
-        blockers = _local_post_blockers(it["project"], it["name"])
         try:
+            _restore_for_post(it["project"], it["name"])
+            blockers = _local_post_blockers(it["project"], it["name"])
             if blockers:
                 raise HTTPException(409, "; ".join(blockers))
             r = studio_queue_post(StudioItemIn(id=it["id"]), publish_at=dec.get("publish_at"))
@@ -12509,7 +12510,23 @@ def _demand_pass():
     return out
 
 
-MERGED_KEEP_HOURS = float(os.environ.get("MERGED_KEEP_HOURS", "6"))   # 24 until 2026-11-23 (disk)
+MERGED_KEEP_HOURS = float(os.environ.get("MERGED_KEEP_HOURS", "1"))   # 6 until 2026-12-04, 24 until 2026-11-23 (disk)
+
+
+APPROVED_ARCHIVE_MIN = float(os.environ.get("APPROVED_ARCHIVE_MIN", "30"))
+
+
+def _restore_for_post(project, name):
+    """An approved video waits in Drive (owner, 2026-12-04); bring it back just
+    for its upload. Raises HTTPException(409) when it can't be fetched."""
+    pdir = project_dir_for(project)
+    if os.path.isfile(os.path.join(pdir, "exports", os.path.basename(name))):
+        return
+    try:
+        _restore_from_drive(pdir, os.path.basename(name))
+    except Exception as e:  # noqa — the caller turns this into a refused post
+        raise HTTPException(409, f"the video is not on the server and couldn't be fetched back from Drive: {str(e)[:160]}")
+    _ev("drive", f"{_pretty(project)}: {name} fetched back from Drive for its upload", "ok")
 
 
 def _inside_a_merge(rv, now=None):
@@ -12525,11 +12542,17 @@ def _drive_archive_pass(limit=3):
     """Owner, 2026-11-01 (approved retention): Drive is the video archive.
     A POSTED video is copied to Drive if it is not there yet, and its copy
     here is deleted only once Drive holds the same bytes (size + MD5).
-    Unposted, queued or posting videos are never touched. Bounded per pass."""
+    Owner, 2026-12-04 ("once approved, videos should be saved to drive and
+    space should be freed up"): an APPROVED video waiting in the posting queue
+    goes the same way; the poster fetches it back for its upload
+    (_restore_for_post). Unapproved or posting videos are never touched, nor
+    a queued file touched in the last APPROVED_ARCHIVE_MIN minutes (it may
+    have just been fetched back to post). Bounded per pass."""
     import ingest as _i
     if not _drive.configured():
         return 0
     keep = _pq.protected(_i.PROJECTS)
+    queued = {(x["project"], x["name"]) for x in _pq.load(_i.PROJECTS)["items"] if x.get("status") == "queued"}
     done = 0
     for pid, d in _all_export_dirs():
         if done >= limit:
@@ -12538,10 +12561,14 @@ def _drive_archive_pass(limit=3):
         pubs = load_publishes(pdir)
         revs = _read_json(os.path.join(pdir, "reviews.json")) or {}
         for f in sorted(os.listdir(d)):
-            if not f.endswith(".mp4") or (pid, f) in keep:
+            if not f.endswith(".mp4"):
+                continue
+            waiting = ((pid, f) in queued and (revs.get(f) or {}).get("status") == "approved"
+                       and time.time() - os.path.getmtime(os.path.join(d, f)) > APPROVED_ARCHIVE_MIN * 60)
+            if (pid, f) in keep and not waiting:
                 continue
             posted = any(r.get("status") == "published" for r in (pubs.get(f) or {}).get("results") or [])
-            if not (posted or _inside_a_merge(revs.get(f))):
+            if not (posted or waiting or _inside_a_merge(revs.get(f))):
                 continue
             if not _drive.verify(pdir, f):     # older copies are checked, not re-sent
                 done += 1
@@ -12550,7 +12577,7 @@ def _drive_archive_pass(limit=3):
             if _drive.verify(pdir, f):
                 mb = round(os.path.getsize(os.path.join(d, f)) / 1e6)
                 os.remove(os.path.join(d, f))
-                _ev("drive", f"{_pretty(pid)}: {'posted' if posted else 'merged'} video {f} is safe in Drive "
+                _ev("drive", f"{_pretty(pid)}: {'posted' if posted else 'approved' if waiting else 'merged'} video {f} is safe in Drive "
                              f"(checksum matched) — removed from Railway, {mb} MB freed", "ok")
             if done >= limit:
                 break
@@ -14744,6 +14771,7 @@ def studio_queue_post(body: StudioItemIn, publish_at: float | None = None):
         raise HTTPException(404, "no such queue item")
     if it["status"] not in ("queued", "failed"):
         raise HTTPException(409, f"this item is {it['status']}")
+    _restore_for_post(it["project"], it["name"])
     r = os_publish(PublishNowIn(project=it["project"], name=it["name"], publish_at=publish_at))
     sched = _studio.load().get("schedule") or {}
     _pq.ensure_posting(_i.PROJECTS, it["project"], it["name"], r.get("job"),

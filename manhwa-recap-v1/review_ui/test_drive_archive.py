@@ -44,14 +44,68 @@ def test_unverified_copy_keeps_the_file(proj, monkeypatch):
     assert sent == ["v.mp4"] and (proj / "exports" / "v.mp4").exists()
 
 
-@pytest.mark.parametrize("why", ["not posted", "queued"])
-def test_unposted_or_queued_is_never_touched(proj, monkeypatch, why):
-    _posted(proj, ok=(why == "queued"))
-    if why == "queued":
+@pytest.mark.parametrize("why", ["not posted", "posting"])
+def test_unposted_or_posting_is_never_touched(proj, monkeypatch, why):
+    _posted(proj, ok=(why == "posting"))
+    if why == "posting":
         monkeypatch.setattr(srv._pq, "protected", lambda r: {("s_5", "v.mp4")})
+        monkeypatch.setattr(srv._pq, "load", lambda r: {"items": [{"project": "s_5", "name": "v.mp4", "status": "posting"}]})
     monkeypatch.setattr(srv._drive, "verify", lambda d, n: True)
     srv._drive_archive_pass()
     assert (proj / "exports" / "v.mp4").exists()
+
+
+def _queued(proj, monkeypatch, review="approved", age_min=120):
+    monkeypatch.setattr(srv._pq, "protected", lambda r: {("s_5", "v.mp4")})
+    monkeypatch.setattr(srv._pq, "load", lambda r: {"items": [{"project": "s_5", "name": "v.mp4", "status": "queued"}]})
+    (proj / "reviews.json").write_text(json.dumps({"v.mp4": {"status": review}}))
+    t = __import__("time").time() - age_min * 60
+    os.utime(proj / "exports" / "v.mp4", (t, t))
+
+
+def test_approved_and_queued_goes_to_drive(proj, monkeypatch):
+    """Owner, 2026-12-04: once approved, the video is saved to Drive and leaves the server."""
+    _queued(proj, monkeypatch)
+    monkeypatch.setattr(srv._drive, "verify", lambda d, n: True)
+    srv._drive_archive_pass()
+    assert not (proj / "exports" / "v.mp4").exists()
+
+
+@pytest.mark.parametrize("review,age_min,verified", [("review_pending", 120, True), ("approved", 5, True),
+                                                     ("approved", 120, False)])
+def test_queued_kept_when_unapproved_fresh_or_unverified(proj, monkeypatch, review, age_min, verified):
+    _queued(proj, monkeypatch, review, age_min)
+    monkeypatch.setattr(srv._drive, "verify", lambda d, n: verified)
+    monkeypatch.setattr(srv, "_drive_copy", lambda d, n: None)
+    srv._drive_archive_pass()
+    assert (proj / "exports" / "v.mp4").exists()
+
+
+def test_post_fetches_archived_video_back(tmp_path, monkeypatch):
+    p = tmp_path / "s_6"
+    (p / "exports").mkdir(parents=True)
+    monkeypatch.setattr(srv, "project_dir_for", lambda pid: str(p))
+    monkeypatch.setattr(srv, "_ev", lambda *a, **k: None)
+    got = []
+    monkeypatch.setattr(srv, "_restore_from_drive", lambda d, n: got.append(n))
+    srv._restore_for_post("s_6", "v.mp4")
+    assert got == ["v.mp4"]
+    (p / "exports" / "w.mp4").write_bytes(b"x")
+    monkeypatch.setattr(srv, "_restore_from_drive", lambda d, n: pytest.fail("file is here: no download"))
+    srv._restore_for_post("s_6", "w.mp4")
+
+
+def test_post_refused_when_drive_copy_missing(tmp_path, monkeypatch):
+    p = tmp_path / "s_7"
+    (p / "exports").mkdir(parents=True)
+    monkeypatch.setattr(srv, "project_dir_for", lambda pid: str(p))
+
+    def boom(d, n):
+        raise RuntimeError("gone and has no Drive copy")
+    monkeypatch.setattr(srv, "_restore_from_drive", boom)
+    with pytest.raises(srv.HTTPException) as e:
+        srv._restore_for_post("s_7", "v.mp4")
+    assert e.value.status_code == 409
 
 
 def test_merge_piece_comes_back_from_drive(tmp_path, monkeypatch):
@@ -83,10 +137,10 @@ def test_chapter_inside_a_merge_leaves_after_a_day(proj, monkeypatch):
 
 
 def test_fresh_merge_or_unverified_copy_keeps_the_chapter(proj, monkeypatch):
-    _merged(proj, 2)
+    _merged(proj, 0.5)
     monkeypatch.setattr(srv._drive, "verify", lambda d, n: True)
     srv._drive_archive_pass()
-    assert (proj / "exports" / "v.mp4").exists()                 # still within the day
+    assert (proj / "exports" / "v.mp4").exists()                 # still within MERGED_KEEP_HOURS
     _merged(proj, 25)
     monkeypatch.setattr(srv._drive, "verify", lambda d, n: False)
     monkeypatch.setattr(srv, "_drive_copy", lambda d, n: None)  # Drive copy failed
