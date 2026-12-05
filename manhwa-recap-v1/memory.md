@@ -2670,3 +2670,14 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
   - F-NEXT: Solo Leveling: Ragnarok and Heavenly Demon from ch1 not started; awaiting the owner's confirmation in chat.
   - TMH 28-39 has no sheet row, so it is held.
 - RESULT_FLAMINGO_20261205T0115Z.md uploaded to ops/results (md5 ok).
+
+### 2026-12-05 01:30Z — INSTR NEW_SERIES (0030Z + 0115Z addendum): 22 series added, P1/P2 building
+- Owner: "Run INSTR_FLAMINGO_20261205T0030Z_NEW_SERIES — set up all 21 series, start with My Simulated Path to Immortality and Overgeared".
+- Watchlist 23 → 45 via POST /api/watchlist/series with explicit titles, ranks 101-122 and notes. Backup mirrors via /api/watchlist/mirror. Sources: MGeko via the studio's mangayomi.find_mgeko_series, run locally; Eleceed WEBTOON 1571.
+- Asura 403s the studio for ALL series (existing ones too, since at least 00:40Z); Cloudflare challenged my catalog probing too, so I stopped. New series therefore prefer their MGeko/WEBTOON mirror (/api/watchlist/preferred).
+- Incident: /api/watchlist/quick ×12 created one junk series "comics" holding all 12 links (title fetch 403, slug fallback reads "/comics/"). Removed via /api/watchlist/remove. Backup in manhwa-ops/work/comics_junk_backup.json. Bug not fixed (code).
+- Autopilot (on, engine agent, window 3) would have started each new series at latest-3. So: paused all 22, POST /api/autopilot/backfill from ch 1 for the 17 readable ones, and resumed only P1 Simulated Path and P2 Overgeared.
+- /api/autopilot/run ch 1-10 for both. Ch 1 prepared 01:16Z: Simulated Path 82 panels / 13 pages; Overgeared 52 panels / 5 pages. Viewed sheets: correct series. Two writer agents started (writer-simpath, writer-overgeared), one chapter at a time in order.
+- No source: Greatest Estate Developer, Returner's Magic, Patron of Villains. Asura-only (403): Pick Me Up, Legendary Hero, Reborn Rich, Chronicles of the Demon Faction. Cyberpunk Chivalry MGeko lists only 13 chapters.
+- Pending: 1-10 range builds after the renders (new series have nothing posted, so auto-append won't merge them); Video review → owner; sheet rows after approval.
+- RESULT_FLAMINGO_20261205T0130Z_NEW_SERIES.md uploaded.
