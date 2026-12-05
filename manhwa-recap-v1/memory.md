@@ -2681,3 +2681,15 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - No source: Greatest Estate Developer, Returner's Magic, Patron of Villains. Asura-only (403): Pick Me Up, Legendary Hero, Reborn Rich, Chronicles of the Demon Faction. Cyberpunk Chivalry MGeko lists only 13 chapters.
 - Pending: 1-10 range builds after the renders (new series have nothing posted, so auto-append won't merge them); Video review → owner; sheet rows after approval.
 - RESULT_FLAMINGO_20261205T0130Z_NEW_SERIES.md uploaded.
+
+### 2026-12-05 ~02:30Z — Owner two-channel scout brief: research done, pilots blocked on art permission
+- Owner brief (Two-Channel Scout CSV 2026-12-04): pilots = Absolute Regression (Flamingo) + Surviving the Game as a Barbarian (Channel 2); Overgeared is a reserve; "do not publish, schedule, turn on autopilot or change the existing queue"; draft only if chapter mapping + source permission + budget clear.
+- Reverted my earlier start: stopped both writer agents (nothing submitted, $0) and paused autopilot again for Simulated Path + Overgeared. All 22 Dec-5 series are paused. Prepared chapters 1-10 (free) are kept.
+- Roster: no CSV title overlaps the original 23. Aliases added to the Dec-5 records (SSS-Class Revival Hunter, I'm the Max-Level Newbie, Pick Me Up, Shadow of the Supreme, Crazy Demon, My Virtual Immortal Path, etc.). Routing written into notes. Official WEBTOON mirrors added; pilots now prefer WEBTOON EN (AR 1-113, Barbarian 1-162).
+- Research by 3 read-only agents (free sources; YouTube views via the RYD cache = approx).
+  - Nano Machine KR main story ends at 338 (finale already in paid previews).
+  - Pick Me Up EN has had no episode since Sep 25.
+  - Overgeared EN moved Tapas → Tappytoon (Fri 9 PM ET).
+  - AR first-arc end is NOT verified.
+  - Barbarian Tutorial Arc = Ep 1-18 per a fan wiki (medium confidence).
+- Blocker for both review cuts: no verified permission to reuse the art (owner's rule "a reading link is not permission"), plus unverified arc payoffs. Nothing produced; $0 spent.
