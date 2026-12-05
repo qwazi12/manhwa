@@ -2693,3 +2693,10 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
   - AR first-arc end is NOT verified.
   - Barbarian Tutorial Arc = Ep 1-18 per a fan wiki (medium confidence).
 - Blocker for both review cuts: no verified permission to reuse the art (owner's rule "a reading link is not permission"), plus unverified arc payoffs. Nothing produced; $0 spent.
+
+### 2026-12-04 22:23 ET — 10 PM post check: A Regressor's Tale 30-41 did NOT post tonight
+- Checked /api/studio (schedule.last, queue, published) and /api/events (publish kind) via hand.call. Read-only; nothing approved, published or deleted.
+- Tonight's 22:00 slot went to Death Knight 88-99 (owner's 9 PM deadline): uploaded 17:31 ET, published 1vEs2WSkvBY, public. schedule.last 2026-12-04 has only that 22:00 entry.
+- Slot times were changed to 15:00/18:00/22:00 at 17:44 ET (settings event); A Regressor's 30-41 was re-planned to Tue Dec 8 3:00 PM ET (qstatus queued, qerror none). The Posting Review sheet row 43 still says Fri Dec 4 10 PM — out of date.
+- All 11 queued items show `blocked: "the video file no longer exists"` (missing: true). Likely the archive-on-approve (APPROVED_ARCHIVE_MIN 30) moving the files. Damn Reincarnation 78-102, ORV 309-318 and Magic Academy 98-104 were archived at the same time and still posted tonight (ZvB7F-o89R4, 37Xx0dn6ofg, 1yhLYag7pdE), so `_restore_for_post` seems to work and the label looks like a false alarm. Not verified for A Regressor's itself until its slot.
+- Too Many Heroes 28-39: held, not in the Posting Review sheet (owner decision, unchanged).
