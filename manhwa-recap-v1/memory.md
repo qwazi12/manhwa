@@ -2660,3 +2660,13 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
   Done: studio times -> 15:00/18:00/22:00 ET (POST /api/settings; upload lead 1440 min unchanged). DK 88-99 was already uploading (22:31Z) for Fri Dec 4 10 PM ET = 03:00 UTC (high_upside tier) before the rule arrived; left as is. The other 14 sheet rows (43-50, 52-57) set to Decision "Edit" (held) with a note; clearing a slot alone does NOT unpin (the gate keeps the earlier accepted slot). Sync applied: 14 hold, 0 pins. TMH 28-39 was built and approved by the owner 22:43Z (no sheet row = held). Queue: 16 videos (≈5 days at 3/day); 14 days = 42.
   Tiers (/api/watchlist): greenlight = Mercenary, Damn Reincarnation, Doom Breaker, Blinker, Murim Login, ORV, Solo Leveling Ragnarok, TSM, Heavenly Demon; high_upside = Stellar, Extra's, Mount Hua, Fated Villain, Hound, Fog Land, MP, DK, Bountiful Harvest, TMH, Regressor; watchlist = Former Supreme, Martial King, Dark Mage.
   Open (asked owner): cumulative merges keep one waiting video per series (new chapters extend it), so ~20 series cap the queue near 20 distinct videos; 42 needs new chapters to post as their own videos (or more series).
+
+### 2026-12-05 01:15Z — Deploy archive-on-approve; ran INSTR_FLAMINGO_20261204T2245Z
+- Owner: "We will add new series also deploy". /api/jobs and render-queue were idle, so feat/archive-on-approve 9258db2 was pushed to main. Railway reported SUCCESS 9258db2. Verified live: drive events at 01:03Z "approved video ... safe in Drive (checksum matched)" for Regressor 30-41 (2124 MB) and Fog Land 49 (115 MB).
+- Owner: "Run INSTR_FLAMINGO_20261204T2245Z now — Death Knight 88-99 must be scheduled by 9 PM ET".
+  - F-TONIGHT: already done. DK 88-99 uploaded 22:31Z as 1vEs2WSkvBY for 10 PM ET (03:00Z). oEmbed returns 403 = not public yet. Thumbnail not read back.
+  - The pace-rule hold is superseded. HEAD set rows 43-57 back to Approve with 3, 6 and 10 PM ET slots (notes: owner Dec 5 ~00:00Z, "14-day rule = keep building while posting, NOT hold"). Gate sync at 01:02Z: 14 pins, 0 holds. Damn Reincarnation 78-102 began uploading at 01:02Z for Sat 3 PM ET.
+  - F-STELLAR: Stellar 139 is at to_review (script ready, not rendered). Held for the owner's script check.
+  - F-NEXT: Solo Leveling: Ragnarok and Heavenly Demon from ch1 not started; awaiting the owner's confirmation in chat.
+  - TMH 28-39 has no sheet row, so it is held.
+- RESULT_FLAMINGO_20261205T0115Z.md uploaded to ops/results (md5 ok).
