@@ -2800,3 +2800,9 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Own thread every 300 s, ≤6 GB per pass. Env: WORK_OFFLOAD (1), WORK_OFFLOAD_SECONDS, WORK_OFFLOAD_PASS_GB. API: GET /api/storage/offload, POST /api/storage/offload/run {max_gb}, POST /api/storage/offload/restore {project, kinds}. CONFIG.md + RUNBOOK.md updated.
 - Tests: test_work_offload.py 14 passed; full pytest 871 passed (one earlier run had an order-dependent failure in test_cost_controls that passes alone and on rerun); CI script suites green locally.
 - Deploy: waiting for CI and for the running render (finalize Murim Lord 118) to finish before merging to main.
+
+### 2026-12-06 ~12:30 ET — Drive offload deployed and the one-time move done
+- CI green on 5091bc2; waited for the running finalize (Murim Lord 118) to finish, then /api/jobs showed 0 live jobs. Fast-forwarded main 9258db2 → 5091bc2 (owner asked to deploy). Live at 12:15 (GET /api/storage/offload 200).
+- One-time move (POST /api/storage/offload/run max_gb 10): 170 chapters, 4.27 GB sent, 0 errors (audio 1.63 GB, _revisions 2.39 GB, crops 0.16 GB, pages 0.10 GB). Disk 14.69 → 18.46 GB free (59.6% used).
+- Fetch-back verified live: magic-academys-genius-blinker_ch98-104 crops restored via /api/storage/offload/restore → 30 files, 14,536,925 bytes, identical to offload.json's record.
+- Why only 4.3 GB (estimate was ~25): read-only classification on Railway — 15.42 GB is 149 prepared-but-unwritten chapters of the 157-chapter run (pages+crops), 2.79 GB is 22 rendered-unreviewed chapters, 1.90 GB is 68 chapters inside 18 merges awaiting review. Those are work in progress and move on their own as they finish. Offered the owner: also offload prepared-but-unwritten chapters (~15 GB) — needs a fetch-back hook in the writer/hand routes first. Not done; awaiting answer.
