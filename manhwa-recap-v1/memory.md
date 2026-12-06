@@ -2767,3 +2767,8 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - They resume on their own after midnight ET. Resuming tonight would need the owner to set MAX_DAILY_TTS_CHARS higher on Railway (a variable change redeploys the service). Not done; waiting for the owner.
 - Cost correction: real voice use is ~8-13K chars/chapter (~$0.13-0.21), not the earlier ~$0.083 estimate. Remaining ~115 chapters ≈ 1.3M chars ≈ $20 voice; whole 157 ≈ $27. At 400K chars/day this takes ~3-4 more days.
 - Green Skin 1-14 all written (writer report in hand).
+
+### 2026-12-05 ~20:45 ET — Owner raised MAX_DAILY_TTS_CHARS on Railway; verified live, chapters resumed
+- /api/health caps: tts_limit 4,000,000 (was 400,000), tts_chars 399,990, spend_limit_usd 15.
+- The 17 paused jobs did not restart by themselves straight after the redeploy, so I ran POST /api/autopilot/check (free scheduler pass). Paused dropped 17 → 13. AR 114, Shepherd 44 and Fist King 56 reached the voice step, and tts_chars rose to 405,880. The rest start as line slots free.
+- Now the $15/day spend cap is the binding limit (spent ~$6.15).
