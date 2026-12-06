@@ -2772,3 +2772,10 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - /api/health caps: tts_limit 4,000,000 (was 400,000), tts_chars 399,990, spend_limit_usd 15.
 - The 17 paused jobs did not restart by themselves straight after the redeploy, so I ran POST /api/autopilot/check (free scheduler pass). Paused dropped 17 → 13. AR 114, Shepherd 44 and Fist King 56 reached the voice step, and tts_chars rose to 405,880. The rest start as line slots free.
 - Now the $15/day spend cap is the binding limit (spent ~$6.15).
+
+### 2026-12-06 ~01:20Z — A/B tests stalled since 2026-12-05 12:47Z: Chrome's Studio was on the wrong channel (owner: "Have you been doing an test still for posted videos I don't see it")
+- The launchd runner kept running (every 30 min, rc=3), but each headless session failed. Studio opened on "Screen Central" (another channel on the same Google account), so Flamingo edit pages showed "Oops, something went wrong." The runner only notes this in sessions.log, which nobody was reading, so it went unnoticed for ~12 h.
+- Due with no test: Death Knight 88-99 1vEs2WSkvBY, Damn Reincarnation 78-102 ZvB7F-o89R4, ORV 309-318 37Xx0dn6ofg. Scheduled (not public yet): 1yhLYag7pdE, cn6tT7EkaiM, XEcWugiiB2o. nem5uWt4JMo is still held (DEMOND).
+- Fix: in Chrome, avatar → Switch account → Flamingo Recap; the 1vEs2WSkvBY edit page loaded. Ran `launchctl kickstart com.flamingo.abtest` to start a pass now.
+- Gap still open: a wrong-channel failure should raise an alert like a broken check does. Not changed (needs the owner's OK).
+- Also: the runner's Claude sign-in warns it "can end … until 2026-12-08". The owner should run `claude setup-token` for the unattended job before then.
