@@ -2792,3 +2792,11 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Posting queue: removed qid 8b21433718 (too-many-heroes-for-the-demon-lord-9702_ch28-39 / final_range_28-39.mp4; it was held by the sheet, export file missing). Nothing deleted.
 - Upload-Post list_scheduled: 0 scheduled posts. No hand/render jobs for the series.
 - Still public (untouched, owner's call): 28-31, 32-33, 28-34, 28-36 (claimed), 28-37.
+
+### 2026-12-06 — Drive holds finished chapters' work files (owner: "Railway holds only the chapters being worked on… Deploy it… Then the one-time move")
+- Built on branch feat/drive-offload (worktree ~/dev/manhwa-wt-offload, from origin/main 9258db2), commit 5091bc2. New review_ui/work_offload.py + wiring in server.py + thumbnail_studio.WORK_FETCH hook.
+- Rule: a chapter whose own video is posted, or that sits inside a merged video that is posted/approved/queued, sends pages/ crops/ audio/ to Drive as one zip per folder (<Series>/Ch <N>/<folder>.zip); _revisions/ of any idle chapter too. Deleted on Railway only after Drive's size+MD5 matches the zip. Never: the open chapter, chapters with a job/render queued or running, restricted projects. Cover + first 3 pages stay. Record: <chapter>/offload.json.
+- Fetch-back: finalize/render job start (fails with the reason if Drive can't return them), board edits (middleware), opening a chapter (background), merge thumbnails (panel_paths/_resolve_panel). New files after offload are merged with Drive's copy before re-sending (bug caught by a test, fixed before commit).
+- Own thread every 300 s, ≤6 GB per pass. Env: WORK_OFFLOAD (1), WORK_OFFLOAD_SECONDS, WORK_OFFLOAD_PASS_GB. API: GET /api/storage/offload, POST /api/storage/offload/run {max_gb}, POST /api/storage/offload/restore {project, kinds}. CONFIG.md + RUNBOOK.md updated.
+- Tests: test_work_offload.py 14 passed; full pytest 871 passed (one earlier run had an order-dependent failure in test_cost_controls that passes alone and on rerun); CI script suites green locally.
+- Deploy: waiting for CI and for the running render (finalize Murim Lord 118) to finish before merging to main.
