@@ -155,3 +155,11 @@ unchanged lines are not recorded twice). If the chapter fails with "the panels c
 was written", prepare was run again after the script was written: look at the panels again and send the
 script again. A paid step refused with "written by hand and pays for voice only" is the lock working; to
 let the chapter use the paid steps, `DELETE /api/hand/<chapter>`.
+
+## Added 2026-12-06 — Drive holds finished chapters' work files (`work_offload.py`)
+- **State:** `GET /api/storage/offload` → in Drive only (chapters, bytes per folder), what the next pass would send, last pass (freed, errors). `?detail=1` lists the plan.
+- **Run a pass now:** `POST /api/storage/offload/run {"max_gb": 10}` (background; watch the GET). Passes also run every `WORK_OFFLOAD_SECONDS`.
+- **Fetch a chapter back:** `POST /api/storage/offload/restore {"project": "<id>"}` (optionally `"kinds": ["crops"]`). Renders, board edits, opening a chapter and merge thumbnails do this by themselves.
+- **Pause sending:** set `WORK_OFFLOAD=0` on Railway (redeploys). Nothing already in Drive is lost; fetching back keeps working.
+- **Failures:** a folder whose Drive copy doesn't match, or that can't be zipped for lack of room, stays on Railway; the Work log says why (`drive` events). A render whose files can't be fetched back stops with that reason instead of rendering without them.
+- **Undo for one chapter:** restore it (above). The zips stay in Drive; deleting them is a manual Drive action.

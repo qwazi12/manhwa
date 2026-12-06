@@ -327,7 +327,21 @@ def cover_candidates(pdir):
     return (cover + pages)[:3]
 
 
+# Set by the server (owner, 2026-12-06): a finished chapter's crops may wait in
+# Drive; this fetches them back. fn(chapter_dir, "crops"). None = no fetching.
+WORK_FETCH = None
+
+
+def _fetch_work(pdir, kind):
+    if WORK_FETCH and not os.path.isdir(os.path.join(pdir, kind)):
+        try:
+            WORK_FETCH(pdir, kind)
+        except Exception:  # noqa — a thumbnail without that panel beats no thumbnail
+            pass
+
+
 def panel_paths(pdir):
+    _fetch_work(pdir, "crops")
     paths = sorted(glob.glob(os.path.join(pdir, "crops", "*.png")))
     if paths:
         return paths
@@ -345,6 +359,7 @@ def panel_paths(pdir):
                 for n in range(int(a), int(b) + 1):
                     ch_pdir = os.path.join(root, f"{sid}_{n}")
                     if os.path.isdir(ch_pdir):
+                        _fetch_work(ch_pdir, "crops")
                         constituent.extend(glob.glob(os.path.join(ch_pdir, "crops", "*.png")))
                 if constituent:
                     return sorted(constituent)
@@ -396,6 +411,7 @@ def _resolve_panel(pdir, file_field, pid):
     """descriptions.json stores a BARE FILENAME ("page001_panel_001.png"), not
     a path, so testing it directly silently rejected every panel. Try it inside
     the project's crops dir, then fall back to the panel id."""
+    _fetch_work(pdir, "crops")
     for cand in ([file_field] if file_field and os.path.isabs(file_field) else []) + \
                 ([os.path.join(pdir, "crops", os.path.basename(file_field))]
                  if file_field else []) + \

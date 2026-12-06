@@ -268,6 +268,12 @@ async def _pin_board_edit(request: Request, call_next):
             return JSONResponse(status_code=409, content={
                 "detail": "This chapter's voice is being re-recorded for its render. "
                           "Edit it when that has finished (or stop the render first)."})
+        if _wo.offloaded(pdir):            # its pages/crops/voice wait in Drive: fetch them first
+            try:
+                await asyncio.get_running_loop().run_in_executor(None, _ensure_work_local, pdir)
+            except Exception as e:  # noqa
+                return JSONResponse(status_code=409, content={
+                    "detail": f"This chapter's files are in Drive and could not be fetched back: {str(e)[:200]}"})
         lock = _board_lock(pdir)
         # waited for off the event loop, so other requests keep being served
         if not await asyncio.get_running_loop().run_in_executor(None, lock.acquire, True, 90):
@@ -8384,6 +8390,11 @@ def _run_finalize_job(job_id):
     import ingest as _ing
     pid = JOBS[job_id].get("project")
     pdir = os.path.join(_ing.PROJECTS, pid) if pid else active_project_dir()
+    try:
+        _ensure_work_local(pdir, why=" for its render")
+    except Exception as e:  # noqa — no files, no render: say why instead of a half render
+        JOBS[job_id].update(status="error", error=str(e)[:300])
+        return
     with _FINALIZE_LOCK, _bind_project(pdir):
         _do_run_finalize_job(job_id)
 
@@ -8624,6 +8635,11 @@ def _run_render_job(job_id, seg_indices):
     import ingest as _ing
     j = JOBS[job_id]
     pdir = os.path.join(_ing.PROJECTS, j["project"]) if j.get("project") else active_project_dir()
+    try:
+        _ensure_work_local(pdir, why=" for its render")
+    except Exception as e:  # noqa
+        j.update(status="error", error=str(e)[:300])
+        return
     # one render at a time: an edit's clip re-render waits for another
     # chapter's render, alive (heartbeat) and stoppable while it waits
     while not _FINALIZE_LOCK.acquire(timeout=15):
@@ -10592,6 +10608,7 @@ def activate_project(body: ActivateIn):
         os.replace(_ptr + ".tmp", _ptr)
     except Exception as e:
         print(f"Failed to save active project file: {e}", file=sys.stderr)
+    _ensure_work_later(proj, " (chapter opened)")       # its pages/crops/voice, if they wait in Drive
 
     AUDIO_DIR = os.path.join(proj, "audio")
     pdesc = os.path.join(proj, "descriptions.json")
@@ -12584,6 +12601,217 @@ def _drive_archive_pass(limit=3):
     return done
 
 
+# ---- Railway holds only the chapters being worked on (owner, 2026-12-06) -----
+# A finished chapter's pages/, crops/, audio/ (and any chapter's _revisions/)
+# go to Drive as one zip per folder and are deleted here once Drive's copy
+# matches (work_offload.py). Whatever needs them again fetches them back first:
+# a render, a board edit, opening the chapter, a merge thumbnail.
+# WORK_OFFLOAD=0 switches the sending off; fetching back always works.
+import work_offload as _wo
+WORK_OFFLOAD = os.environ.get("WORK_OFFLOAD", "1") != "0"
+WORK_OFFLOAD_SECONDS = int(os.environ.get("WORK_OFFLOAD_SECONDS", "300"))
+WORK_OFFLOAD_PASS_GB = float(os.environ.get("WORK_OFFLOAD_PASS_GB", "6"))   # sent per pass, at most
+WORK_KINDS = ("pages", "crops", "audio")         # what a render / edit / thumbnail reads
+_OFFLOAD = {"last": None, "running": False, "last_error": None}
+_OFFLOAD_LOCK = threading.Lock()
+
+
+def _drive_place(pdir):
+    """(series folder, chapter label) in Drive — the same folder _drive_copy uses."""
+    import ingest as _ingd
+    lab = _project_label(pdir)
+    pmeta = _cs.project_meta(pdir)
+    sid = (pmeta.get("series_id") or "").strip()
+    named = _ingd.to_title_case(_ingd.clean_series_slug(sid)) if sid else (lab["series"] or "")
+    return _cs.clean_title(named, pmeta.get("url")), lab["chapter"]
+
+
+def _work_busy_projects():
+    """Chapters with a job queued, running or paused: never sent away mid-work."""
+    live = ("queued", "running", "paused")
+    out = {j.get("project") for j in list(JOBS.values()) if j.get("status") in live}
+    out |= {j.get("project") for j in list(INGEST.values()) if j.get("status") in live}
+    try:
+        out |= {i.get("project") for i in _rq.load(_ingest_mod.PROJECTS)["items"]
+                if i.get("status") in ("waiting", "rendering", "queued")}
+    except Exception:  # noqa
+        pass
+    out.discard(None)
+    return out
+
+
+def _work_offload_plan():
+    """[{project, why, kinds: {kind: bytes}}] — what a pass would send. Changes nothing."""
+    import ingest as _i
+    import retention as _ret
+    import qa_project_policy as policy
+    queued = set(tuple(x) for x in _retention_queued())
+    projects = _ret.survey(_i.PROJECTS, queued)
+    held = _ret._held_merges(projects, queued)
+    busy = _work_busy_projects()
+    active = get_active_project_id()
+    out = []
+    for pid, p in projects.items():
+        if pid in busy or pid == active or policy.restricted(p["dir"]):
+            continue
+        why = _wo.chapter_is_done(p, held)
+        kinds = WORK_KINDS + ("_revisions",) if why else ("_revisions",)
+        cands = {k: b for k, b in _wo.candidates(p["dir"]).items() if k in kinds}
+        if cands:
+            out.append({"project": pid, "why": why or "older versions only", "kinds": cands})
+    out.sort(key=lambda x: -sum(x["kinds"].values()))
+    return out
+
+
+def _work_offload_pass(max_gb=None):
+    """Send finished chapters' work folders to Drive, largest first, up to
+    max_gb per pass. Each folder is deleted here only after Drive's copy
+    matches (size + MD5)."""
+    if not (_drive.configured() and WORK_OFFLOAD):
+        return None
+    if not _OFFLOAD_LOCK.acquire(blocking=False):
+        return None                                  # a pass is already running
+    _OFFLOAD["running"] = True
+    budget = (WORK_OFFLOAD_PASS_GB if max_gb is None else float(max_gb)) * 1e9
+    summary = {"at": time.time(), "chapters": 0, "freed_bytes": 0, "sent_bytes": 0, "errors": []}
+    try:
+        for item in _work_offload_plan():
+            if summary["sent_bytes"] >= budget:
+                break
+            pid = item["project"]
+            pdir = project_dir_for(pid)
+            if pid in _work_busy_projects() or pid == get_active_project_id():
+                continue                               # work started on it meanwhile
+            series, chapter = _drive_place(pdir)
+            res = _wo.offload(pdir, series, chapter, kinds=list(item["kinds"]))
+            freed = sum(r.get("freed", 0) for r in res.values())
+            errs = {k: r["error"] for k, r in res.items() if r.get("error")}
+            summary["sent_bytes"] += sum(item["kinds"][k] for k, r in res.items() if r.get("sent"))
+            summary["freed_bytes"] += freed
+            if freed:
+                summary["chapters"] += 1
+                _ev("drive", f"{_pretty(pid)}: {', '.join(k for k in res if not res[k].get('error'))} safe in Drive "
+                             f"(checksum matched) — removed from Railway, {round(freed / 1e6)} MB freed "
+                             f"({item['why']})", "ok")
+            for k, e in errs.items():
+                summary["errors"].append(f"{pid}/{k}: {e}")
+                _ev("drive", f"{_pretty(pid)}: {k} not sent to Drive — {e} (kept on Railway)", "warn")
+        return summary
+    except Exception as e:  # noqa
+        _OFFLOAD["last_error"] = str(e)[:300]
+        raise
+    finally:
+        summary["ended_at"] = time.time()
+        _OFFLOAD["last"] = summary
+        _OFFLOAD["running"] = False
+        _OFFLOAD_LOCK.release()
+
+
+def _work_offload_loop():
+    time.sleep(120)                                  # let the server finish booting
+    while True:
+        try:
+            _work_offload_pass()
+        except Exception as e:  # noqa
+            print(f"[offload] pass failed: {e}", flush=True)
+        time.sleep(WORK_OFFLOAD_SECONDS)
+
+
+def _ensure_work_local(pdir, kinds=WORK_KINDS, why=""):
+    """Fetch back this chapter's folders that are in Drive only. Raises
+    work_offload.OffloadError when Drive can't give them back."""
+    if not any(k in kinds for k in _wo.offloaded(pdir)):
+        return []
+    done = _wo.ensure_local(pdir, kinds)
+    if done:
+        _ev("drive", f"{_pretty(os.path.basename(pdir.rstrip('/')))}: {', '.join(done)} fetched back from Drive{why}", "ok")
+    return done
+
+
+def _ensure_work_quiet(pdir, kinds=WORK_KINDS, why=""):
+    """Same, for callers that carry on without the files (thumbnails, page views)."""
+    try:
+        return _ensure_work_local(pdir, kinds, why)
+    except Exception as e:  # noqa
+        _ev("drive", f"{_pretty(os.path.basename(pdir.rstrip('/')))}: could not fetch work files back from Drive — "
+                     f"{str(e)[:200]}", "error")
+        return []
+
+
+def _ensure_work_later(pdir, why=""):
+    if _wo.offloaded(pdir):
+        threading.Thread(target=_ensure_work_quiet, args=(pdir, WORK_KINDS, why), daemon=True).start()
+
+
+def _thumb_fetch(pdir, kind):
+    _ensure_work_quiet(pdir, (kind,), " for a thumbnail")
+
+
+try:
+    import thumbnail_studio as _ts_wo
+    _ts_wo.WORK_FETCH = _thumb_fetch
+except Exception as _e:  # noqa
+    print(f"[offload] thumbnail fetch hook not set: {_e}", flush=True)
+
+
+@app.get("/api/storage/offload")
+def api_storage_offload(detail: int = 0):
+    """What lives in Drive only, what the next pass would send, the last pass."""
+    import ingest as _i
+    in_drive = {"chapters": 0, "bytes": 0, "kinds": {}}
+    for pid in os.listdir(_i.PROJECTS) if os.path.isdir(_i.PROJECTS) else []:
+        rec = _wo.record(os.path.join(_i.PROJECTS, pid)) if not pid.startswith("_") else {}
+        off = [k for k, v in rec.items() if isinstance(v, dict) and v.get("local") is False]
+        if off:
+            in_drive["chapters"] += 1
+            for k in off:
+                in_drive["bytes"] += int(rec[k].get("bytes") or 0)
+                in_drive["kinds"][k] = in_drive["kinds"].get(k, 0) + int(rec[k].get("bytes") or 0)
+    plan = _work_offload_plan()
+    out = {"enabled": WORK_OFFLOAD, "drive_configured": _drive.configured(), "every_seconds": WORK_OFFLOAD_SECONDS,
+           "pass_gb": WORK_OFFLOAD_PASS_GB, "running": _OFFLOAD["running"], "last": _OFFLOAD["last"],
+           "last_error": _OFFLOAD["last_error"], "in_drive_only": in_drive,
+           "next": {"chapters": len(plan), "bytes": sum(sum(x["kinds"].values()) for x in plan)},
+           "undo": "POST /api/storage/offload/restore {project} fetches a chapter's folders back; "
+                   "WORK_OFFLOAD=0 stops sending"}
+    if detail:
+        out["plan"] = plan
+    return out
+
+
+class OffloadRunIn(BaseModel):
+    max_gb: float | None = None
+
+
+@app.post("/api/storage/offload/run")
+def api_storage_offload_run(body: OffloadRunIn):
+    """Start one pass now (in the background); watch GET /api/storage/offload."""
+    if not _drive.configured():
+        raise HTTPException(409, "Drive is not connected")
+    if _OFFLOAD["running"]:
+        return {"ok": True, "started": False, "detail": "a pass is already running"}
+    mx = None if body.max_gb is None else max(0.1, min(float(body.max_gb), 60.0))
+    threading.Thread(target=lambda: _work_offload_pass(mx), daemon=True).start()
+    return {"ok": True, "started": True}
+
+
+class OffloadRestoreIn(BaseModel):
+    project: str
+    kinds: list[str] | None = None
+
+
+@app.post("/api/storage/offload/restore")
+def api_storage_offload_restore(body: OffloadRestoreIn):
+    """Fetch a chapter's folders back from Drive now."""
+    pdir = project_dir_for(body.project)
+    kinds = [k for k in (body.kinds or list(_wo.KINDS)) if k in _wo.KINDS]
+    try:
+        done = _ensure_work_local(pdir, tuple(kinds), " (asked for)")
+    except _wo.OffloadError as e:
+        raise HTTPException(502, str(e))
+    return {"ok": True, "restored": done, "still_in_drive_only": _wo.offloaded(pdir)}
+
+
 def _scheduler_pass():
     _SCHED["last_run"] = time.time()
     for name, fn in (("budget", _resume_budget_paused), ("archive", _archive_sweep),
@@ -12914,6 +13142,7 @@ def _start_background_work():
     threading.Thread(target=_scheduler_loop, daemon=True).start()
     if os.environ.get("STORAGE_GUARD", "1") != "0":
         threading.Thread(target=_storage_guard_loop, daemon=True).start()   # owner, 2026-11-19: disk full
+    threading.Thread(target=_work_offload_loop, daemon=True).start()        # owner, 2026-12-06: Drive holds the rest
     try:
         _monitor_watchdog(first_wait=90.0)     # the new-chapter check, on its own clock
     except Exception as e:  # noqa
