@@ -2760,3 +2760,10 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - At ~18:00 ET all six writers stopped on "You've hit your 5-hour limit" (HTTP 429). Progress: AR 109-114 all written; Shepherd 40-44; Fist King 52-56; Green Skin 1-5; WATF 244-248; Ultimate Shut-in 92-93; Simulated Path 99-104 merged at 17:31 by the merge loop → my-simulated-path-to-immortality_ch99-104 / final_range_99-104.mp4 (Needs review).
 - 19:30: resumed five writers via SendMessage (Shepherd 45, Fist 57, Green Skin 6-14, WATF 249, Shut-in 94-97). AR is done, so its slot went to a new writer for Space Marine 1-20.
 - Constraint: six parallel writers used the 5-hour Claude window in about 2.5 h. The remaining ~120 chapters need several windows; expect pauses at each limit.
+
+### 2026-12-05 20:00 ET — 17 chapters paused by the daily VOICE-CHARACTER limit (not spend)
+- Owner screenshot: AR 114, Shepherd 44-45, Fist King 56-57, Shut-in 93, WATF 249, Green Skin 6-14, Space Marine 1 all "paused by a daily limit".
+- Cause (verified via /api/logs/usage): tts_chars 399,990 of MAX_DAILY_TTS_CHARS=400,000 (usage.py default; not set on Railway). Spend is only $6.04 of $15, so raising the spend cap did not help.
+- They resume on their own after midnight ET. Resuming tonight would need the owner to set MAX_DAILY_TTS_CHARS higher on Railway (a variable change redeploys the service). Not done; waiting for the owner.
+- Cost correction: real voice use is ~8-13K chars/chapter (~$0.13-0.21), not the earlier ~$0.083 estimate. Remaining ~115 chapters ≈ 1.3M chars ≈ $20 voice; whole 157 ≈ $27. At 400K chars/day this takes ~3-4 more days.
+- Green Skin 1-14 all written (writer report in hand).
