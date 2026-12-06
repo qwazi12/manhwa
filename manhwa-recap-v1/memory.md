@@ -2779,3 +2779,9 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Fix: in Chrome, avatar → Switch account → Flamingo Recap; the 1vEs2WSkvBY edit page loaded. Ran `launchctl kickstart com.flamingo.abtest` to start a pass now.
 - Gap still open: a wrong-channel failure should raise an alert like a broken check does. Not changed (needs the owner's OK).
 - Also: the runner's Claude sign-in warns it "can end … until 2026-12-08". The owner should run `claude setup-token` for the unattended job before then.
+
+### 2026-12-06 ~14:40Z — Railway volume ran out overnight (owner: "Check railway disk")
+- /api/health disk: 45.76 GB total, 41.73 used, 4.01 free (91%). It hit 0.0 GB overnight. The storage guard (every 120 s, wants 6 GB) emptied the bin and cleared 52 old work folders (2.09 → 4.31 GB), then reported "everything left is unposted or queued work — post, delete or grow the volume".
+- Damage from ENOSPC: render failed for Murim Lord 113, Sashimi 94 and Necromancer 4. Lazy Lord 149-154 merge lost its SEO suggestions, thumbnail options and A/B thumbnail. The posting gate couldn't read the Posting Review sheet ("nothing posts until it can"). The autopilot and tracker steps failed.
+- Merges built so far (merge loop): SimPath 99-104, AR 109-114, WATF 244-249, Fist King 52-57, Shepherd 40-45, Green Skin 1-14, Shut-in 92-97, Lazy Lord 149-154. Murim 113-118 is blocked (113 and 118 have no video). Remaining retention candidates: merged_copies 3.41 GB (chapter crops inside queued merges), tts_cache 0.33 GB.
+- Writers: all 6 stopped at ~23:00 ET on the Claude 5-hour limit (reset 23:40). NOT resumed: every new chapter adds ~150-300 MB, and the volume can't take the remaining ~80 chapters. Waiting for the owner to decide: grow the volume or clear merged_copies.
