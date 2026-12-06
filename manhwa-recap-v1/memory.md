@@ -2785,3 +2785,10 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Damage from ENOSPC: render failed for Murim Lord 113, Sashimi 94 and Necromancer 4. Lazy Lord 149-154 merge lost its SEO suggestions, thumbnail options and A/B thumbnail. The posting gate couldn't read the Posting Review sheet ("nothing posts until it can"). The autopilot and tracker steps failed.
 - Merges built so far (merge loop): SimPath 99-104, AR 109-114, WATF 244-249, Fist King 52-57, Shepherd 40-45, Green Skin 1-14, Shut-in 92-97, Lazy Lord 149-154. Murim 113-118 is blocked (113 and 118 have no video). Remaining retention candidates: merged_copies 3.41 GB (chapter crops inside queued merges), tts_cache 0.33 GB.
 - Writers: all 6 stopped at ~23:00 ET on the Claude 5-hour limit (reset 23:40). NOT resumed: every new chapter adds ~150-300 MB, and the volume can't take the remaining ~80 chapters. Waiting for the owner to decide: grow the volume or clear merged_copies.
+
+### 2026-12-06 — Too Many Heroes for the Demon Lord stopped (copyright claim)
+- Owner: a claim/strike landed on the 28-36 video ("[28-36] An Entire Continent Is Hunting One Demon King | The Demon King Overrun by Heroes"). Stop making and posting the series.
+- Autopilot: POST /api/autopilot/series {series_id: too-many-heroes-for-the-demon-lord, action: pause} → paused:true; verified in settings.paused_series. Undo: action "resume".
+- Posting queue: removed qid 8b21433718 (too-many-heroes-for-the-demon-lord-9702_ch28-39 / final_range_28-39.mp4; it was held by the sheet, export file missing). Nothing deleted.
+- Upload-Post list_scheduled: 0 scheduled posts. No hand/render jobs for the series.
+- Still public (untouched, owner's call): 28-31, 32-33, 28-34, 28-36 (claimed), 28-37.
