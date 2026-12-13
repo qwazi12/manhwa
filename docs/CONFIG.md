@@ -4,6 +4,15 @@ What the studio runs, when, and every setting that changes its behaviour. Kept i
 
 Last checked against the code: 2026-10-04, commit after 6c22a4f. Entries marked "Added 2026-11-13" were checked on the branch `feat/audit-fixes-20261113`; the rest of this file was not re-verified then (docs/AUDIT_2026-11-13.md lists known gaps).
 
+## Content rule: no Naver WEBTOON originals (owner, 2026-12-13)
+
+Flamingo Recap received 2 copyright strikes (Dec 2, C&C Revolution, Too Many Heroes for the Demon Lord; Dec 8, Haksan Publishing, A Regressor's Tale of Cultivation). Both cited comic.naver.com. A Regressor's Tale was sourced from Asura, so the Library source is not evidence: the original publisher is.
+
+- No series whose original platform is Naver (comic.naver.com, Naver Series, a WEBTOON original) may be made or posted on any channel.
+- Before a series is added: look up its original publisher (MangaUpdates "Original Publisher", or the official platform page) and record it. Unclear = treat as Naver until the owner decides.
+- Not yet enforced in code: the Library's add-series path has no publisher field or check. Today the rule is kept by pausing the series (`POST /api/autopilot/series {"action":"pause"}`). Auto-append does not skip paused series (see memory.md 2026-12-13).
+- The 2026-12-13 publisher table (61 series, 38 Naver) is in memory.md.
+
 ## Services
 
 | Part | Where | Deploys |
