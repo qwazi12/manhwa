@@ -10,7 +10,7 @@ Flamingo Recap received 2 copyright strikes (Dec 2, C&C Revolution, Too Many Her
 
 - No series whose original platform is Naver (comic.naver.com, Naver Series, a WEBTOON original) may be made or posted on any channel.
 - Before a series is added: look up its original publisher (MangaUpdates "Original Publisher", or the official platform page) and record it. Unclear = treat as Naver until the owner decides.
-- Not yet enforced in code: the Library's add-series path has no publisher field or check. Today the rule is kept by pausing the series (`POST /api/autopilot/series {"action":"pause"}`). Auto-append does not skip paused series (see memory.md 2026-12-13).
+- Not yet enforced in code: the Library's add-series path has no publisher field or check. Today the rule is kept by pausing the series (`POST /api/autopilot/series {"action":"pause"}`). A paused series stays off (code since 2026-12-13, branch fix/paused-series-guards): auto-append makes no merge of it (`GET /api/auto-append` shows "series paused by you"), and deleting or unmerging one of its merged videos puts its chapters back in review only, not on the posting queue and not fetched from Drive. A chapter deleted while its Drive copy downloads is not recreated. Undo: resume the series (`{"action":"resume"}`).
 - The 2026-12-13 publisher table (61 series, 38 Naver) is in memory.md.
 
 ## Services

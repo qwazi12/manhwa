@@ -1123,6 +1123,8 @@ Other details:
   - The merged video is moved aside (`_unmerged_…`), kept, not deleted.
   - A merged video that was already posted can't be unmerged (its chapters would go out twice).
   - Merges made before 2026-10-12 are restored from the files (best effort).
+  - Paused series (2026-12-13): unmerging or deleting a merged video of a series paused in the Library puts its chapters back in review only. They are not put back on the posting queue and their videos are not fetched from Drive. Auto-append makes no merges for a paused series.
+  - A chapter deleted while its video is being fetched back from Drive stays deleted (the download no longer recreates its folder).
 - **SEO for merged videos:** once the series has a locked hook, a merged video gets the same package as a chapter:
   - title: "[a-b] {hook} — {Series} | Flamingo Recap"; if over 100 characters, the suffix goes first, then the series name;
   - tags: "{series} chapter a-b", "{series} chapters a to b", plus one tag per chapter;
