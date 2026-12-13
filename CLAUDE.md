@@ -78,3 +78,10 @@ materialization) — do not rely on it.
   output or commit them.
 - Content is scraped from unlicensed aggregators: fine for internal R&D only;
   rights/source-policy gating (Stage 7) is required before anything public.
+- **No Naver WEBTOON originals on any channel** (owner, 2026-12-13, after 2
+  copyright strikes on Flamingo from Naver-platform publishers). Before a series
+  is added, made or posted, look up its ORIGINAL publisher (MangaUpdates
+  "Original Publisher", comic.naver.com, page.kakao.com) — never trust the scan
+  site or Library source. Naver / comic.naver.com / Naver Series / WEBTOON
+  original = do not use. Unclear = treat as Naver until the owner decides.
+  Details: docs/CONFIG.md "Content rule" and memory.md 2026-12-13.
