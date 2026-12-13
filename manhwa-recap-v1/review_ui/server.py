@@ -4799,7 +4799,11 @@ def _auto_append_pass(apply=True, limit=1):
         _AUTO_APPEND["last_run"] = time.time()
         out, started = [], 0
         holds = _auto_append_holds()
+        paused = _paused_series_ids()
         for sid, (posted, singles, pending) in sorted(_auto_append_inputs().items()):
+            if sid in paused:                         # owner paused it: no new merges
+                out.append({"action": "none", "why": "series paused by you", "series": sid})
+                continue
             if sid in holds:                          # FL-1: these chapters post as singles
                 singles = {n: x for n, x in singles.items() if n < holds[sid]}
             d = _aa.decide(posted, singles, pending, min_new=_auto_append_min(), mode=_auto_append_mode(),
@@ -7144,6 +7148,50 @@ TRASH_DAYS = 14
 TRASH_MIN_FREE_GB = 1.5
 
 
+def _paused_series_ids(pdirs=None):
+    """Series ids (as _series_ident names them, e.g. fog-land-9299) of the
+    series the owner paused in the Library. A paused series stays off: no
+    auto-append merge, and deleting/unmerging one of its merged videos does not
+    put its chapters back on the posting queue or fetch them from Drive
+    (WEBTOON takedown 2026-12-13: deleted chapters kept coming back).
+    pdirs: the project folders to look at (default: all)."""
+    import ingest as _i
+    import watchlist as _wl
+    try:
+        paused = set(_autopilot.load(_i.PROJECTS)["settings"].get("paused_series") or [])
+    except Exception:  # noqa — no autopilot state = nothing paused
+        return set()
+    if not paused:
+        return set()
+    try:
+        data = _wl.load(_wl_root())
+    except Exception:  # noqa
+        data = None
+    if pdirs is None:
+        pdirs = [os.path.join(_i.PROJECTS, p) for p in os.listdir(_i.PROJECTS)
+                 if not p.startswith("_")] if os.path.isdir(_i.PROJECTS) else []
+    out, checked = set(), set()
+    for pdir in pdirs:
+        try:
+            sid, _s, _n, meta = _series_ident(pdir)
+        except Exception:  # noqa
+            continue
+        if not sid or sid in out or sid in checked:
+            continue
+        if sid in paused:
+            out.add(sid)
+            continue
+        if data is not None and meta.get("url"):
+            checked.add(sid)             # one chapter's link names the whole series
+            try:
+                ws = _wl.find_by_mirror(data, meta["url"])[0]
+            except Exception:  # noqa
+                ws = None
+            if ws and ws.get("id") in paused:
+                out.add(sid)
+    return out
+
+
 def _release_merge_pieces(rdir, meta):
     """Put a merged video's chapters back as they were before the merge
     (review status + schedule slot). Used by Unmerge and when a merged video
@@ -7167,10 +7215,15 @@ def _release_merge_pieces(rdir, meta):
                     pieces.append({"project": os.path.basename(cp), "name": cname,
                                    "review": prev or None, "queue_ids": ids})
     restored = []
+    paused = _paused_series_ids([rdir] + [os.path.join(_ing.PROJECTS, pc["project"]) for pc in pieces])
     for pc in pieces:
         cp = os.path.join(_ing.PROJECTS, pc["project"])
         if not os.path.isdir(cp):
             continue
+        try:
+            held = _series_ident(cp)[0] in paused
+        except Exception:  # noqa
+            held = False
         r_path = os.path.join(cp, "reviews.json")
         revs = _read_json(r_path) or {}
         cur = revs.get(pc["name"]) or {}
@@ -7182,6 +7235,9 @@ def _release_merge_pieces(rdir, meta):
             revs.pop(pc["name"], None)
         with open(r_path, "w", encoding="utf-8") as rf:
             json.dump(revs, rf, indent=2)
+        if held:                         # paused series: chapters stay off the queue and in Drive
+            restored.append(pc["project"])
+            continue
         for qid in pc.get("queue_ids") or []:
             _pq.requeue(_ing.PROJECTS, qid)
         if not os.path.isfile(os.path.join(cp, "exports", pc["name"])):
@@ -7192,8 +7248,18 @@ def _release_merge_pieces(rdir, meta):
 
 
 def _restore_piece_quietly(cp, name):
+    """Fetch an unmerged chapter's video back from Drive. A chapter deleted
+    meanwhile stays deleted: the download would otherwise recreate its folder
+    (exports/ only), and the chapter reappeared in Video review."""
+    if not os.path.isdir(cp):
+        return                           # deleted (moved to the bin) before the fetch began
+    marks = [f for f in ("project.json", "reviews.json") if os.path.isfile(os.path.join(cp, f))]
     try:
         _restore_from_drive(cp, name)
+        if marks and not any(os.path.isfile(os.path.join(cp, f)) for f in marks):
+            import shutil as _sh         # deleted while downloading: drop the stray copy
+            _sh.rmtree(cp, ignore_errors=True)
+            return
         _ev("drive", f"{_pretty(os.path.basename(cp))}: video {name} fetched back from Drive after unmerge", "ok")
     except Exception as e:  # noqa
         _ev("drive", f"{_pretty(os.path.basename(cp))}: couldn't fetch {name} back from Drive — {str(e)[:160]}", "warn")
