@@ -1809,6 +1809,72 @@ def _channel_registry():
     return _ch.load(_i.PROJECTS, _studio.publish_defaults().get("targets") or [])
 
 
+_LIB_IDS = {"at": 0.0, "map": {}}
+
+
+def _series_ids_of(pdir):
+    """Every id a registry entry may use for this chapter's series: the
+    project form (fog-land-9299) and the Library form (fog-land, found by
+    the chapter's link; a merged video without a link borrows one from a
+    chapter of the same series)."""
+    import ingest as _i
+    import watchlist as _wl
+    try:
+        sid, _s, _n, meta = _series_ident(pdir)
+    except Exception:  # noqa
+        return set()
+    ids = {sid} if sid else set()
+    if not sid:
+        return ids
+    if time.time() - _LIB_IDS["at"] > 300:
+        _LIB_IDS.update(at=time.time(), map={})
+    if sid not in _LIB_IDS["map"]:
+        url = meta.get("url") or ""
+        if not url and os.path.isdir(_i.PROJECTS):
+            for p in sorted(os.listdir(_i.PROJECTS)):
+                if p.startswith("_") or not p.startswith(sid.split("_")[0]):
+                    continue
+                try:
+                    s2, _x, _y, m2 = _series_ident(os.path.join(_i.PROJECTS, p))
+                except Exception:  # noqa
+                    continue
+                if s2 == sid and m2.get("url"):
+                    url = m2["url"]
+                    break
+        lib = None
+        if url:
+            try:
+                ws = _wl.find_by_mirror(_wl.load(_wl_root()), url)[0]
+                lib = (ws or {}).get("id")
+            except Exception:  # noqa
+                lib = None
+        _LIB_IDS["map"][sid] = lib
+    if _LIB_IDS["map"].get(sid):
+        ids.add(_LIB_IDS["map"][sid])
+    return ids
+
+
+def _assigned_channel_targets(pdir):
+    """Targets of the channel this series is EXPLICITLY assigned to in the
+    registry ([] = not assigned). An explicit assignment beats the series'
+    saved default targets (owner 2026-12-14: Naver series go to Heron only)."""
+    import channels as _ch
+    reg = _channel_registry()
+    if reg.get("implicit"):
+        return []
+    c = _ch.assigned(reg, _series_ids_of(pdir))
+    return list((c or {}).get("targets") or [])
+
+
+def _channel_guard(pdir, targets):
+    """'' when these targets may be used for this chapter's series, else why not."""
+    import channels as _ch
+    reg = _channel_registry()
+    if reg.get("implicit"):
+        return ""
+    return _ch.check_targets(reg, _series_ids_of(pdir), targets)
+
+
 def _channel_targets(pdir):
     """Upload targets of the channel this chapter's series belongs to; [] when
     there is no saved registry (the studio default then applies, as before).
@@ -1818,6 +1884,9 @@ def _channel_targets(pdir):
     reg = _channel_registry()
     if reg.get("implicit"):
         return []
+    explicit = _assigned_channel_targets(pdir)
+    if explicit:
+        return explicit
     try:
         sid = _series_ident(pdir)[0]
         genres = (_series_pack(pdir, refresh=False) or {}).get("genre") or []
@@ -1871,7 +1940,7 @@ def _publish_defaults_base(pdir):
             "tags": base_tags,
             "category_id": (sp.get("default_category") if sp else None) or "24",
             "privacy": (sp.get("default_privacy") if sp else None) or _studio.publish_defaults().get("privacy", "private"),
-            "targets": list((sp.get("default_targets") if sp else None) or _channel_targets(pdir)
+            "targets": list(_assigned_channel_targets(pdir) or (sp.get("default_targets") if sp else None) or _channel_targets(pdir)
                             or _studio.publish_defaults().get("targets") or []),
             "publish_at": "",
             "playlist": (sp.get("playlist_id") if sp else None) or series,
@@ -1914,7 +1983,7 @@ def _publish_defaults_base(pdir):
         # Privacy is private unless the owner saved "public" in ⚙️ Settings &
         # Channels (studio_settings.py) — never public by omission.
         "privacy": (sp.get("default_privacy") if sp else None) or _studio.publish_defaults().get("privacy", "private"),
-        "targets": list((sp.get("default_targets") if sp else None) or _channel_targets(pdir)
+        "targets": list(_assigned_channel_targets(pdir) or (sp.get("default_targets") if sp else None) or _channel_targets(pdir)
                             or _studio.publish_defaults().get("targets") or []),
         "publish_at": "",
         "playlist": (sp.get("playlist_id") if sp else None) or series,
@@ -4225,7 +4294,8 @@ def api_range_build(body: RangeIn):
 
             # 4. Playlist, Targets, Privacy, Category from Series Defaults
             playlist_id = sp.get("playlist_id") or ""   # never the series NAME (live 2026-10-12)
-            targets = list(sp.get("default_targets") or _studio.publish_defaults().get("targets") or [])
+            targets = list(_assigned_channel_targets(rdir) or sp.get("default_targets")
+                           or _channel_targets(rdir) or _studio.publish_defaults().get("targets") or [])
             privacy = sp.get("default_privacy") or _studio.publish_defaults().get("privacy", "private")
             cat_id = sp.get("default_category") or "24"
             kids = bool(sp.get("default_made_for_kids", False))
@@ -6357,6 +6427,9 @@ def _run_publish_job(job_id, pdir, name, publish_at=None):
         if publish_at:     # private now, public on YouTube at exactly HH:00:00 (owner, 2026-11-07)
             md["youtube_publish_at"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(publish_at))
         targets = list(md.get("targets") or [])
+        refused = _channel_guard(pdir, targets)
+        if refused:                      # owner 2026-12-14: never post a blocked series / off its channel
+            raise RuntimeError("not posted: " + refused)
         video = os.path.join(pdir, "exports", os.path.basename(name))
 
         # The custom thumbnail saved for this export (exports/_thumbs/), if any.

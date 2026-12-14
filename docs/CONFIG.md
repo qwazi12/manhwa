@@ -4,6 +4,12 @@ What the studio runs, when, and every setting that changes its behaviour. Kept i
 
 Last checked against the code: 2026-10-04, commit after 6c22a4f. Entries marked "Added 2026-11-13" were checked on the branch `feat/audit-fixes-20261113`; the rest of this file was not re-verified then (docs/AUDIT_2026-11-13.md lists known gaps).
 
+## Content rule update (owner, 2026-12-14): Naver originals → Heron only
+- Channel registry (`<projects>/_channels.json`, `GET/PUT /api/channels`): `flamingo` (mk:youtube, default) and `heron` (recap:youtube, the 30 Naver series never posted on Flamingo, explicit). `blocked_series`: the 13 Naver series once posted on Flamingo (Fog Land, Too Many Heroes, Extra's Academy, Regressed Mercenary, Stellar Swordmaster, Doom Breaker, Regressor's Tale, ORV, Mount Hua, Murim Psychopath, Bountiful Harvest, Former Supreme, Dark Mage) — never posted on any channel, and they stay paused.
+- Ids: a registry entry may use the Library id (fog-land) or the project series id (fog-land-9299); merged videos borrow a chapter's link to find the Library id.
+- An explicit assignment beats the series' saved default targets, for chapters and merged videos. The upload refuses (job fails, "not posted: …") a blocked series or targets outside the assigned channel.
+- Undo: restore `_channels.json.prev` or PUT a new registry; delete the file to go back to the single implicit channel.
+
 ## Content rule: no Naver WEBTOON originals (owner, 2026-12-13)
 
 Flamingo Recap received 2 copyright strikes (Dec 2, C&C Revolution, Too Many Heroes for the Demon Lord; Dec 8, Haksan Publishing, A Regressor's Tale of Cultivation). Both cited comic.naver.com. A Regressor's Tale was sourced from Asura, so the Library source is not evidence: the original publisher is.

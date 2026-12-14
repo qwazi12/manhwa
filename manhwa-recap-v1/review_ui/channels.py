@@ -113,6 +113,13 @@ def problems(data):
     default = data.get("default_channel")
     if default is not None and default not in ids:
         out.append(f"default_channel {default!r} is not one of the channels")
+    blocked = data.get("blocked_series", [])
+    if not isinstance(blocked, list) or not all(isinstance(x, str) and x.strip() for x in blocked):
+        out.append("`blocked_series` must be a list of series ids")
+    else:
+        both = sorted(set(blocked) & set(owners))
+        if both:
+            out.append(f"series {', '.join(both)} are both blocked and assigned to a channel")
     return out
 
 
@@ -176,6 +183,32 @@ def channel_for(data, series_id, genres=()):
     return next((c for c in chans if c.get("id") == default), chans[0] if chans else None)
 
 
+def assigned(data, series_ids):
+    """The channel any of these ids (project + Library forms of one series)
+    is explicitly assigned to, else None."""
+    ids = {x for x in series_ids or () if x}
+    return next((c for c in data.get("channels") or [] if ids & set(c.get("series") or [])), None)
+
+
+def blocked(data, series_ids):
+    """True when any of these ids is on the never-post list (owner,
+    2026-12-14: the 13 Naver series once posted on Flamingo)."""
+    return bool({x for x in series_ids or () if x} & set(data.get("blocked_series") or []))
+
+
+def check_targets(data, series_ids, targets):
+    """Why these upload targets are not allowed for this series ('' = allowed)."""
+    if blocked(data, series_ids):
+        return "this series is blocked from posting on every channel (channel registry blocked_series)"
+    c = assigned(data, series_ids)
+    if c:
+        off = [t for t in targets or () if t not in (c.get("targets") or [])]
+        if off:
+            return (f"this series posts only to {c.get('name') or c['id']} ({', '.join(c.get('targets') or [])}); "
+                    f"refused: {', '.join(off)}")
+    return ""
+
+
 def targets_for(data, series_id, genres=()):
     c = channel_for(data, series_id, genres)
     return list((c or {}).get("targets") or [])
@@ -197,5 +230,7 @@ def summary(data, series_ids=()):
                      "schedule": c.get("schedule") or {}, "voice": c.get("voice") or {},
                      "branding": c.get("branding") or {}, "packaging": c.get("packaging") or {}})
     assigned = {s for r in rows for s in r["series"]}
+    blocked_ids = set(data.get("blocked_series") or [])
     return {"implicit": bool(data.get("implicit")), "default_channel": data.get("default_channel"),
-            "channels": rows, "unassigned_series": sorted(set(series_ids) - assigned)}
+            "channels": rows, "blocked_series": sorted(blocked_ids),
+            "unassigned_series": sorted(set(series_ids) - assigned - blocked_ids)}
