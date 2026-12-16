@@ -601,3 +601,33 @@ def _accepted(request_id, cfg):
     """Does Upload-Post hold this upload? Unknown -> False; callers that must
     not send twice use upload_detail and treat "unknown" separately."""
     return upload_detail(request_id, cfg=cfg)["state"] in ("accepted", "failed")
+
+
+# ------------------------------------------------------------------ stop a scheduled video
+# Owner, 2026-12-15: each video uploads hours before it goes public, so it can still be
+# stopped. Documented at docs.upload-post.com/api/edit-post (POST /uploadposts/posts/edit,
+# YouTube accepts privacyStatus and publishAt) and /api/youtube-videos (read back).
+
+def youtube_video_id(url):
+    """The YouTube video id in a watch / youtu.be / shorts link, else ""."""
+    import re as _re
+    m = _re.search(r"(?:v=|youtu\.be/|/shorts/|/live/)([A-Za-z0-9_-]{11})", url or "")
+    return m.group(1) if m else ""
+
+
+def youtube_keep_private(user, video_id, cfg=None, _http=None):
+    """Make a scheduled video private and clear its publish time, so it never goes public."""
+    return _request("POST", "/uploadposts/posts/edit", cfg=cfg, _http=_http,
+                    body={"platform": "youtube", "user": user, "post_id": video_id,
+                          "privacyStatus": "private", "publishAt": None})
+
+
+def youtube_video_status(user, video_id, cfg=None, _http=None):
+    """{"privacyStatus", "publishAt"} as YouTube reports it now, or {} when it isn't listed."""
+    q = urllib.parse.urlencode({"user": user, "ids": video_id})
+    d = _request("GET", "/uploadposts/youtube/videos?" + q, cfg=cfg, _http=_http)
+    for it in (d or {}).get("items") or []:
+        if isinstance(it, dict) and it.get("id") == video_id:
+            st = it.get("status") or {}
+            return {"privacyStatus": st.get("privacyStatus"), "publishAt": st.get("publishAt")}
+    return {}

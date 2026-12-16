@@ -1875,6 +1875,24 @@ def _channel_guard(pdir, targets):
     return _ch.check_targets(reg, _series_ids_of(pdir), targets)
 
 
+def _posting_checks(pdir, name, md):
+    """Owner, 2026-12-15: the check that replaces the Posting Review sheet, run before
+    every upload (posting_checks.py): one Claude read of the script for copied text and
+    spoilers. '' when the video may post, else why not. (The AI label is sent on every
+    upload by upload_post; the channel rules are _channel_guard.) POST_SCRIPT_CHECK_OFF=1
+    skips the Claude read."""
+    import posting_checks as _pc
+    if os.environ.get("POST_SCRIPT_CHECK_OFF", "").strip().lower() in ("1", "true", "yes", "on"):
+        return ""
+    try:
+        res = _pc.script_review(pdir, name, md)
+    except _pc.PostCheckError as e:
+        return str(e)
+    if not res["ok"]:
+        return "script check: " + _pc.problems_text(res)
+    return ""
+
+
 def _channel_targets(pdir):
     """Upload targets of the channel this chapter's series belongs to; [] when
     there is no saved registry (the studio default then applies, as before).
@@ -6429,6 +6447,9 @@ def _run_publish_job(job_id, pdir, name, publish_at=None):
         targets = list(md.get("targets") or [])
         refused = _channel_guard(pdir, targets)
         if refused:                      # owner 2026-12-14: never post a blocked series / off its channel
+            raise RuntimeError("not posted: " + refused)
+        refused = _posting_checks(pdir, name, md)
+        if refused:                      # owner 2026-12-15: Claude script read, before every upload
             raise RuntimeError("not posted: " + refused)
         video = os.path.join(pdir, "exports", os.path.basename(name))
 
@@ -12611,10 +12632,26 @@ def _schedule_post_pass(now=None):
             blockers = _local_post_blockers(it["project"], it["name"])
             if blockers:
                 raise HTTPException(409, "; ".join(blockers))
+            # owner 2026-12-15: the automatic checks replace the Posting Review sheet; run them
+            # here too so a refused video gives its slot to the next one (the upload job re-checks)
+            _pd = project_dir_for(it["project"])
+            _md = {**publish_defaults(_pd), **(load_publish(_pd).get(it["name"]) or {})}
+            why_not = _channel_guard(_pd, list(_md.get("targets") or [])) or _posting_checks(_pd, it["name"], _md)
+            if why_not:
+                import posting_checks as _pcm
+                if _pcm.is_transient(why_not):    # not the video's fault: it stays queued, next pass retries
+                    _ev("publish", f"schedule {dec['slot']}: {_pretty(it['project'])} waits — {why_not}", "warn")
+                    break
+                raise HTTPException(409, why_not)
             r = studio_queue_post(StudioItemIn(id=it["id"]), publish_at=dec.get("publish_at"))
             _pq.mark(_i.PROJECTS, it["id"], posted_day=dec["day"], publish_at=dec.get("publish_at"))
-            _pq.slot_done(_i.PROJECTS, dec["day"], dec["slot"], f"uploading {it['project']} to go live at "
-                          f"{dec['slot']} ({r.get('privacy')})" + (f" after skipping {', '.join(refused)}" if refused else ""))
+            _res = (f"uploading {it['project']} to go live at {dec['slot']} ({r.get('privacy')})"
+                    + (f" after skipping {', '.join(refused)}" if refused else ""))
+            if pins is None:             # gate off: the slot stays open for the other channels
+                for _t in _targets_of(it) or ["?"]:
+                    _pq.slot_done(_i.PROJECTS, dec["day"], f"{dec['slot']}|{_t}", _res)
+            else:
+                _pq.slot_done(_i.PROJECTS, dec["day"], dec["slot"], _res)
             _ev("publish", f"schedule {dec['slot']}: uploading {_pretty(it['project'])} ahead — "
                            f"YouTube publishes it at {dec['slot']}:00", "ok")
             try:
@@ -12954,7 +12991,8 @@ def api_storage_offload_restore(body: OffloadRestoreIn):
 def _scheduler_pass():
     _SCHED["last_run"] = time.time()
     for name, fn in (("budget", _resume_budget_paused), ("archive", _archive_sweep),
-                     ("posting", _schedule_post_pass), ("demand", _demand_pass),
+                     ("posting", _schedule_post_pass), ("daily summary", _daily_summary_pass),
+                     ("demand", _demand_pass),
                      ("new sources", _check_new_sources), ("publish prep", _publish_prep_pass),
                      ("drive archive", _drive_archive_pass),
                      ("auto append", _auto_append_pass),
@@ -14905,6 +14943,103 @@ def _gate_for_schedule(now):
     return _sheet_sync(apply=True, now=now)["pins"]
 
 
+# ---------------------------------------------- Sheet replacement (owner, 2026-12-15)
+# "Get rid of the review sheet, it's a bottleneck": automatic checks before each upload
+# (_posting_checks), a hold window (each video sits Scheduled on YouTube for hours before
+# it goes public; settings schedule.upload_lead_min / upload_min_lead_min) with a Stop
+# below, and one daily summary (daily_summary.py).
+
+def _channel_name(target):
+    try:
+        for c in (_channel_registry().get("channels") or []):
+            if target in (c.get("targets") or []):
+                return c.get("name") or c.get("id") or target
+    except Exception:
+        pass
+    return target
+
+
+def _daily_summary_pass(now=None):
+    import daily_summary as _ds
+    import ingest as _i
+    day = _ds.due(_i.PROJECTS, now or time.time())
+    if not day:
+        return None
+    out = _ds.build(_pq.load(_i.PROJECTS)["items"], day, _targets_of, _channel_name)
+    _ds.save(_i.PROJECTS, out)
+    _ev("publish", out["text"], "warn" if out["refused"] else "ok")
+    return out
+
+
+@app.get("/api/posting/daily")
+def api_posting_daily(day: str = ""):
+    """The daily posting summaries (newest first), or one day's, built now if not saved yet."""
+    import daily_summary as _ds
+    import ingest as _i
+    saved = _ds.load(_i.PROJECTS)
+    if day:
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", day):
+            raise HTTPException(400, "day must be YYYY-MM-DD")
+        return saved.get(day) or _ds.build(_pq.load(_i.PROJECTS)["items"], day, _targets_of, _channel_name)
+    return {"summaries": [saved[k] for k in sorted(saved, reverse=True)]}
+
+
+class PostingStopIn(BaseModel):
+    project: str
+    name: str
+
+
+@app.post("/api/posting/stop")
+def api_posting_stop(body: PostingStopIn):
+    """Stop a video that is uploaded but not public yet: it is made private on YouTube with
+    its publish time cleared, then read back from YouTube. A video already public is not
+    touched (say so); one still in the queue is taken out with the queue's Remove."""
+    import ingest as _i
+    import upload_post as _up
+    pdir = project_dir_for(body.project)
+    name = os.path.basename(body.name)
+    rec = (load_publishes(pdir) or {}).get(name) or {}
+    now = time.time()
+    out = []
+    for r in rec.get("results") or []:
+        acct = r.get("account_id") or ""
+        user, _, net = acct.partition(":")
+        if net != "youtube":
+            continue
+        vid = _up.youtube_video_id(r.get("url") or "")
+        public_at = float(r.get("public_at") or rec.get("publish_at") or 0)
+        if not vid:
+            out.append({"channel": acct, "stopped": False, "why": "no YouTube link recorded yet (still uploading?)"})
+            continue
+        if not public_at or public_at <= now:
+            out.append({"channel": acct, "video_id": vid, "stopped": False,
+                        "why": "already public — not changed (ask to make it private if you want that)"})
+            continue
+        try:
+            _up.youtube_keep_private(user, vid)
+            time.sleep(3)
+            st = _up.youtube_video_status(user, vid)
+        except Exception as e:  # noqa — reported, never hidden
+            out.append({"channel": acct, "video_id": vid, "stopped": False, "why": str(e)[:300]})
+            continue
+        ok = st.get("privacyStatus") == "private" and not st.get("publishAt")
+        out.append({"channel": acct, "video_id": vid, "stopped": ok, "youtube_now": st,
+                    "why": "" if ok else "YouTube still shows it scheduled — stop it in YouTube Studio"})
+        if ok:
+            r.update(visibility="stopped", stopped_at=now)
+    if any(x["stopped"] for x in out):
+        _publish_record(pdir, name, results=rec.get("results"), stopped_at=now)
+        for it in _pq.load(_i.PROJECTS)["items"]:
+            if it.get("project") == os.path.basename(pdir.rstrip("/")) and it.get("name") == name:
+                _pq.mark(_i.PROJECTS, it["id"], stopped_at=now)
+    _ev("publish", f"{_pretty(body.project)}: stop before going public — "
+                   + "; ".join(f"{x['channel']}: {'stopped' if x['stopped'] else x['why']}" for x in out)
+                   if out else f"{_pretty(body.project)}: stop asked, but it has no YouTube upload",
+        "ok" if out and all(x["stopped"] for x in out) else "warn")
+    return {"project": body.project, "name": name, "results": out,
+            "stopped": bool(out) and all(x["stopped"] for x in out)}
+
+
 class SheetGateIn(BaseModel):
     on: bool
 
@@ -15057,7 +15192,9 @@ def _studio_published():
                                    "url": _post_url({"post_url": r.get("url"), "platform_post_id": r.get("platform_post_id")},
                                                     r.get("network") or "youtube"),
                                    "video_id": _yt_id(r.get("url")) or (r.get("platform_post_id")
-                                                                       if (r.get("network") or "youtube") == "youtube" else None)}
+                                                                       if (r.get("network") or "youtube") == "youtube" else None),
+                                   # hold window (owner, 2026-12-15): scheduled until public_at, can be stopped
+                                   "visibility": r.get("visibility"), "public_at": r.get("public_at")}
                                   for r in ok],
                         "partial": len(ok) < len(rec.get("results") or [])})
     out.sort(key=lambda x: -(x["at"] or 0))

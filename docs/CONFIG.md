@@ -4,6 +4,14 @@ What the studio runs, when, and every setting that changes its behaviour. Kept i
 
 Last checked against the code: 2026-10-04, commit after 6c22a4f. Entries marked "Added 2026-11-13" were checked on the branch `feat/audit-fixes-20261113`; the rest of this file was not re-verified then (docs/AUDIT_2026-11-13.md lists known gaps).
 
+## Posting without the review sheet (owner, 2026-12-15)
+The owner retired the Posting Review sheet as the gate ("it's a bottleneck"); Claude keeps writing the scripts (autopilot engine `agent`). In its place:
+- **Checks before every upload** (scheduled and Post now): the channel registry (`_channel_guard`: blocked series, right channel); one Claude read of the script (`posting_checks.py`, model `POST_CHECK_MODEL`, default `claude-haiku-5-5`, metered by `usage.gate`) that refuses copied text (the comic's dialogue read out word for word) and spoilers (events after the covered chapters, or a title/description that gives the ending away). The answer is kept per video in `<project>/_post_checks.json` and reused until the script, title or description changes. A check that can't run now (API, cap, bad answer) leaves the video queued and retries next pass; a refusal or missing narration fails it into Errors with the reason. `POST_SCRIPT_CHECK_OFF=1` skips the Claude read. The AI label is sent on every upload (`containsSyntheticMedia=true` in `upload_post.py`), whatever the video's setting.
+- **One post per channel per slot**: with the sheet gate off, each posting time posts once to each channel (Flamingo and Heron both), still at most `per_channel_per_day` per channel. Recorded as `slots_done[day]["HH:MM|<target>"]`.
+- **Hold window**: settings `schedule.upload_lead_min` (when the upload starts before the slot) and `schedule.upload_min_lead_min` (45-lead; the least time a video sits Scheduled/private on YouTube before going public). **⏹ Stop** on a posted card (Posting schedule) or `POST /api/posting/stop {project, name}` makes the video private with its publish time cleared via Upload-Post (`/uploadposts/posts/edit`), then reads YouTube back; it says so if YouTube still shows it scheduled, and never touches a video already public.
+- **Daily summary**: after `DAILY_SUMMARY_HOUR` (default 23) ET, one event lists what posted to each channel, what was refused and why, and what was stopped; kept 30 days in `_daily_summary.json`; `GET /api/posting/daily[?day=YYYY-MM-DD]`.
+- Turning the sheet gate off is `POST /api/sheet_gate {"on": false}`; undo with `{"on": true}`.
+
 ## Content rule update (owner, 2026-12-14): Naver originals → Heron only
 - Channel registry (`<projects>/_channels.json`, `GET/PUT /api/channels`): `flamingo` (mk:youtube, default) and `heron` (recap:youtube, the 30 Naver series never posted on Flamingo, explicit). `blocked_series`: the 13 Naver series once posted on Flamingo (Fog Land, Too Many Heroes, Extra's Academy, Regressed Mercenary, Stellar Swordmaster, Doom Breaker, Regressor's Tale, ORV, Mount Hua, Murim Psychopath, Bountiful Harvest, Former Supreme, Dark Mage) — never posted on any channel, and they stay paused.
 - Ids: a registry entry may use the Library id (fog-land) or the project series id (fog-land-9299); merged videos borrow a chapter's link to find the Library id.
@@ -143,6 +151,9 @@ Read-only reports: `GET /api/spend` (now also by stage, thinking tokens, Flex re
 | `INGEST_WORKERS` (1, max 8) | chapters made at the same time. The script and framing stages still run one chapter at a time; the line (`INGEST_LINE_MAX`) holds at least workers + 1 |
 | `RETENTION_WORK_DAYS` (14), `RETENTION_ARCHIVE_DAYS` (14), `RETENTION_REVISION_DAYS` (30), `RETENTION_CACHE_DAYS` (30), `RETENTION_TRASH_DAYS` (30) | windows used by the storage retention plan (`retention.py`). Proposed defaults — nothing runs on a schedule |
 | `SHEET_GATE_OFF` (`1` disables) | the Posting Review sheet gate (also `POST /api/sheet_gate {"on": false}`) |
+| `POST_SCRIPT_CHECK_OFF` (`1` disables) | the Claude script read before each upload (posting_checks.py) |
+| `POST_CHECK_MODEL` | model for that read (default `claude-haiku-5-5`) |
+| `DAILY_SUMMARY_HOUR` | ET hour after which the daily posting summary is written (default 23) |
 | `INGEST_LINE_MAX` (2), `JOB_STALL_SECONDS` (1800), `JOB_STOP_GRACE_SECONDS` (120) | chapters in line at once (one runs, one waits); when a silent render job is retired |
 | tuning groups `SPLIT_*`, `CROP_*`, `BUBBLE_*`, `VALIDATOR_*`, `PLUS_*`, `LAB_*`, `CLAUDE_TEST_*`, `TTS_*`, `DESCRIBE_*` | defaults in code; change only with a measured reason |
 

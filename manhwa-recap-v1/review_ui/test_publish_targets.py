@@ -6,6 +6,7 @@ import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+os.environ.setdefault("POST_SCRIPT_CHECK_OFF", "1")   # the Claude script read is test_sheet_replacement.py
 import server  # noqa: E402
 
 R = []

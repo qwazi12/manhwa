@@ -242,6 +242,10 @@ function Card({ r, i, sched, chanName, stats, checked, onCheck, onChannels, relo
         : <span className="small" style={{ color: "var(--yellow)" }}>{!sched.enabled ? "⏸ waits — posting is paused" : targets.length ? `#${i + 1} in line` : "no channel, so no time"}</span>)}
       {r.kind === "posting" && <span className="sp-time">⏳ uploading now…</span>}
       {r.kind === "posted" && <span className="sp-time">✓ posted {when(r.at)}</span>}
+      {r.kind === "posted" && (r.posts || []).map((x: any) => x.visibility === "stopped"
+        ? <span key={`h${x.account_id}`} className="small" style={{ color: "var(--yellow)" }}>⏹ stopped — private on {x.username || x.account_id}</span>
+        : x.visibility === "scheduled" && x.public_at && x.public_at * 1000 > Date.now()
+          ? <span key={`h${x.account_id}`} className="small">🕒 goes public {when(x.public_at)} on {x.username || x.account_id}</span> : null)}
       {r.kind === "error" && <span className="small" style={{ color: "var(--red)", wordBreak: "break-word" }}>⚠ {r.qerror || r.last_error}</span>}
       {r.superseded && <span className="small" style={{ color: "var(--yellow)" }}>the cut changed after approval</span>}
       <div className="row" style={{ gap: 4 }}>
@@ -261,6 +265,10 @@ function Card({ r, i, sched, chanName, stats, checked, onCheck, onChannels, relo
           : <Link className="btn sm" href={href}>▶ Watch</Link>}
         {(r.kind === "ready" || r.kind === "error") && <ConfirmButton quick className="sm" confirm="Back to Needs review?" onConfirm={() => bulk("back", [r], {}, "Back in Needs review")}>👁 To review</ConfirmButton>}
         {(r.kind === "ready" || r.kind === "error") && <ConfirmButton className="sm danger" confirm="Take it off the schedule?" onConfirm={() => bulk("remove", [r], {}, "Removed")}>🗑</ConfirmButton>}
+        {r.kind === "posted" && (r.posts || []).some((x: any) => x.visibility === "scheduled" && x.public_at && x.public_at * 1000 > Date.now()) &&
+          <ConfirmButton className="sm danger" confirm="Stop it? It stays private on YouTube and won't go public."
+            onConfirm={() => act(async () => { const o = await api("/api/posting/stop", { project: r.project, name: r.name }); reload();
+              if (!o.stopped) throw new Error((o.results || []).map((x: any) => `${x.channel}: ${x.why || "stopped"}`).join("; ") || "not stopped"); }, "Stopped — it stays private")}>⏹ Stop</ConfirmButton>}
       </div>
     </div>
   );

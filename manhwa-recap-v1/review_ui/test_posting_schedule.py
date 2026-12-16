@@ -15,6 +15,7 @@ sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.dirname(HERE))
 os.environ["AUTOPILOT_SCHEDULER"] = "0"
 os.environ["SHEET_GATE_OFF"] = "1"     # posting-time schedule checks; the sheet gate is test_sheet_gate.py
+os.environ["POST_SCRIPT_CHECK_OFF"] = "1"   # the Claude script read is test_sheet_replacement.py
 R = []
 ET = ZoneInfo("America/New_York")
 
@@ -127,7 +128,7 @@ def main():
         server._schedule_post_pass(at("16:45"))
         check("the 18:00 slot respects 1 post per channel per day", posted == ["p1"])
         last = pq.load(root)["slots_done"]
-        check("each slot's result is recorded", "uploading p1" in last["2026-10-05"]["12:00"]
+        check("each slot's result is recorded", "uploading p1" in last["2026-10-05"]["12:00|mk:youtube"]
               and last["2026-10-05"]["18:00"].startswith("skipped"))
 
         def refuse(body):
@@ -166,7 +167,7 @@ def main():
         check("refused videos don't cost the slot: the next one that can post goes in the SAME slot",
               posted == ["p5"] and items["p3"]["status"] == items["p4"]["status"] == "failed")
         check("...and the slot's record says what was skipped",
-              "after skipping" in pq.load(root)["slots_done"]["2026-10-07"]["12:00"])
+              "after skipping" in pq.load(root)["slots_done"]["2026-10-07"]["12:00|mk:youtube"])
         rows = {x["id"]: x["status"] for x in c.get("/api/chapters").json()["chapters"]}
         check("the refused video shows as needing you (couldn't post) with the reason",
               rows["p3"]["key"] == "failed" and "title" in rows["p3"]["reason"])

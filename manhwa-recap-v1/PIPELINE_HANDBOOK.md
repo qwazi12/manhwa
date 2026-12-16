@@ -910,6 +910,9 @@ Spec: `docs/audit/07_THUMBNAIL_RECIPE.md`. Engine: `review_ui/thumbnail_studio.p
 - **The cap:** a channel never gets more than N posts in one Eastern day, counting your manual Post now presses. A video that would go over the cap waits, and one for another channel may go first.
 - **When nothing posts:** if the queue is empty, everything would go over the cap, or the publish check refuses (not approved, the cut changed, no channel connected), the slot is skipped and the reason appears in Logs → Live. A refused video shows as failed in the Queue with ↻ try again.
 - **To stop:** untick "on" and save. Videos already queued stay queued.
+- **Two channels, no review sheet (2026-12-15):** with the Posting Review sheet retired, each time slot posts once **per channel** (Flamingo and Heron each get a video at 3 pm, 6 pm, 10 pm), still within the daily cap. Before each upload: the channel rules (blocked series, right channel) and one Claude read of the script for copied dialogue and spoilers. A refused video goes to Errors with the reason and its slot goes to the next video; if Claude can't be reached the video just waits for the next pass. Every upload carries YouTube's AI label.
+- **Hold window and ⏹ Stop:** videos upload hours before their slot and sit Scheduled (private) on YouTube until it. While a posted card shows "🕒 goes public …", **⏹ Stop** keeps it private for good (it reads YouTube back and tells you if that didn't work). A video already public is never changed by Stop.
+- **Daily summary:** after 11 pm ET, Logs gets one line per day: what posted to each channel, what was refused and why, what was stopped (`GET /api/posting/daily`).
 
 ## E15. 📈 Demand research (2026-10-04) — suggestions only
 

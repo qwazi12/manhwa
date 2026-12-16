@@ -14,6 +14,9 @@ os.environ.setdefault("MEDIA_DIGEST_MEMO", os.path.join(tempfile.mkdtemp(prefix=
 # few-second shared chapter list (server._chapter_rows) is tested on its own
 # in test_chapter_rows_memo.py.
 os.environ.setdefault("CHAPTER_ROWS_TTL", "0")
+# The Claude script read before each upload (posting_checks.py) would call Claude; the
+# publish tests fake the upload only. test_sheet_replacement.py turns it on with a fake reply.
+os.environ.setdefault("POST_SCRIPT_CHECK_OFF", "1")
 
 
 def pytest_ignore_collect(collection_path, config):

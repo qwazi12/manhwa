@@ -154,6 +154,15 @@ def update(patch):
                 if not 45 <= lead <= 2880:
                     raise ValueError("upload lead must be 45-2880 minutes (45 min to 2 days)")
                 cur["schedule"]["upload_lead_min"] = lead
+            if sch.get("upload_min_lead_min") is not None:
+                # owner 2026-12-15 (hold window): the least time a video sits Scheduled on
+                # YouTube before it goes public, so it can still be stopped
+                mn = int(sch["upload_min_lead_min"])
+                lead = int(cur["schedule"].get("upload_lead_min") or 90)
+                if not 45 <= mn <= lead:
+                    raise ValueError(f"the hold before going public must be 45-{lead} minutes "
+                                     "(no more than the upload lead)")
+                cur["schedule"]["upload_min_lead_min"] = mn
         tmp = _path() + ".tmp"
         with open(tmp, "w", encoding="utf-8") as f:
             json.dump(cur, f, indent=1)

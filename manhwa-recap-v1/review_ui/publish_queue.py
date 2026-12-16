@@ -359,9 +359,13 @@ def decide(sched, d, now, targets_of, pins=None):
     if not open_slots:
         return {"action": "wait", "day": loc.strftime("%Y-%m-%d"), "why": "no posting time is due"}
     at, day, slot = min(open_slots)
+    # Owner, 2026-12-15 (two channels): each slot posts once PER CHANNEL. A channel's
+    # post is recorded as slots_done[day]["HH:MM|<target>"]; the bare "HH:MM" closes the slot.
+    chan_done = slot_channels_done(d, day, slot)
     if now > at - min_lead:
         return {"action": "missed", "slot": slot, "day": day, "publish_at": at,
-                "why": f"too late to upload ahead for {slot}; the next video takes the next top-of-hour slot"}
+                "why": (f"{slot} upload window closed (posted to {', '.join(sorted(chan_done))})" if chan_done else
+                        f"too late to upload ahead for {slot}; the next video takes the next top-of-hour slot")}
     cap = int(sched.get("per_channel_per_day") or 1)
     used, busy = {}, set()
     for x in d["items"]:
@@ -372,7 +376,8 @@ def decide(sched, d, now, targets_of, pins=None):
             busy.update(targets_of(x))
     queued = [x for x in d["items"] if x["status"] == "queued"]
     if not queued:
-        return {"action": "skip", "slot": slot, "day": day, "why": "the queue is empty"}
+        return {"action": "skip", "slot": slot, "day": day,
+                "why": "the queue is empty" + (f" (posted to {', '.join(sorted(chan_done))})" if chan_done else "")}
     waiting = False
     for x in queued:
         # Chapter Sequential Guard: Chapter 25 cannot be posted before Chapter 23 or 24
@@ -382,6 +387,8 @@ def decide(sched, d, now, targets_of, pins=None):
         tg = targets_of(x)
         if not tg or not all(used.get(t, 0) < cap for t in tg):
             continue
+        if any(t in chan_done for t in tg):
+            continue                # this channel already has its video for this slot
         if any(t in busy for t in tg):
             waiting = True          # one video per channel at a time
             continue
@@ -390,8 +397,18 @@ def decide(sched, d, now, targets_of, pins=None):
     if waiting:
         return {"action": "wait", "slot": slot, "day": day,
                 "why": f"{slot} slot: another video is still uploading to this channel"}
+    if chan_done:
+        return {"action": "skip", "slot": slot, "day": day,
+                "why": f"{slot} slot: posted to {', '.join(sorted(chan_done))}; no other channel has a video "
+                       f"that can post now"}
     return {"action": "skip", "slot": slot, "day": day,
             "why": f"every queued video would go over {cap} post(s) per channel today"}
+
+
+def slot_channels_done(d, day, slot):
+    """The channels (targets) that already posted at this slot on this day."""
+    keys = (d.get("slots_done") or {}).get(day, {})
+    return {k.split("|", 1)[1] for k in keys if k.startswith(slot + "|")}
 
 
 def slot_done(root, day, slot, result):
@@ -473,21 +490,23 @@ def planned(sched, d, now, targets_of, days=21, pins=None):
             at = _slot_epoch(day, t, tz)
             if now > at - min_lead:
                 continue            # too late to upload ahead: never posts between slots
-            for x in remaining:
+            # one video per channel per slot (owner, 2026-12-15: two channels)
+            chans = set(slot_channels_done(d, dstr, t))
+            for x in list(remaining):
                 # Chapter Sequential Guard
                 blocked, _ = has_unposted_earlier_chapter(x, remaining)
                 if blocked:
                     continue
                 tg = tg_cache[x["id"]]
-                if tg and all(used.get((dstr, c), 0) < cap for c in tg):
+                if tg and not any(c in chans for c in tg) and all(used.get((dstr, c), 0) < cap for c in tg):
                     h, m = (int(v) for v in t.split(":"))
                     hh = h % 12 or 12
                     out[x["id"]] = {"at": at, "label": f"{day.strftime('%a, %b')} {day.day} at {hh}:{m:02d} "
                                                        f"{'AM' if h < 12 else 'PM'} ET"}
                     for c in tg:
                         used[(dstr, c)] = used.get((dstr, c), 0) + 1
+                    chans.update(tg)
                     remaining.remove(x)
-                    break
             if not remaining:
                 return out
     return out
