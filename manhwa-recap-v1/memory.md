@@ -2661,3 +2661,4 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - GET /api/posting/daily → 200.
 - Live state after deploy: Video review 0, ready 0; publish queue has only my-simulated-path-to-immortality_ch99-104 (file missing, blocked). Nothing will post until new videos finish; Heron depends on hand scripts (172 chapters in /api/hand/queue).
 - Still unverified live: routing to recap:youtube, the Claude script check, and Stop (publishAt:null) — check on the first real scheduled upload.
+- 2026-12-16 12:08Z: owner ("Move it so 10 3 10?", after Flamingo best-times data showed 6 PM weakest, 10 AM 2nd best) → POST /api/settings schedule.times ["10:00","15:00","22:00"] ET, both channels. Read back: times set, 3/channel/day, next Wed 10:00.
