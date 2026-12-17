@@ -2662,3 +2662,9 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Live state after deploy: Video review 0, ready 0; publish queue has only my-simulated-path-to-immortality_ch99-104 (file missing, blocked). Nothing will post until new videos finish; Heron depends on hand scripts (172 chapters in /api/hand/queue).
 - Still unverified live: routing to recap:youtube, the Claude script check, and Stop (publishAt:null) — check on the first real scheduled upload.
 - 2026-12-16 12:08Z: owner ("Move it so 10 3 10?", after Flamingo best-times data showed 6 PM weakest, 10 AM 2nd best) → POST /api/settings schedule.times ["10:00","15:00","22:00"] ET, both channels. Read back: times set, 3/channel/day, next Wed 10:00.
+- 2026-12-16 investigation (owner: "Videos are in the home why aren't they getting checked and pushed to review and posting"):
+  - Home shows 46 "Check the board" chapters + 10 failed merged videos; Video review 0, ready 0, posting queue empty.
+  - Root cause: the 46 are hand-written chapters (Dec 5-6) that DID render and were copied to Drive (drive.json), but nobody approved/merged them; prune_exports (EXPORT_RETENTION_DAYS=7) deleted the unqueued mp4s ~Dec 13, so chapter_status falls back to "Check the board". Same for 9 range videos built Dec 5 (exports empty, Drive copy exists) → "no board was built". Only queued videos are protected from pruning.
+  - 22 of the 46 are blocked series (Fog Land, Too Many Heroes, Extra's Academy, Regressed Mercenary, Stellar Swordmaster, Regressor's Tale) — never post. 2 of the failed ranges are blocked too.
+  - Claude script check confirmed working live: refused my-simulated-path-to-immortality_ch99-104 (spoiler of a later arc).
+  - Remaining manual steps after the sheet: approve chapter video → merge into range → range video review → queue. Proposed to owner: automate merge+queue, stop pruning unposted videos, restore the Drive copies. Awaiting answer.
