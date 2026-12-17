@@ -117,6 +117,23 @@ def test_merged_video_reads_every_chapter_and_refuses_when_one_is_missing(tmp_pa
     assert "s_3" in str(e.value) and not pc.is_transient(str(e.value))
 
 
+def test_cumulative_merge_reads_the_posted_merge_it_extends(tmp_path):
+    """ch1-3 is built from the posted ch1-2 video plus ch3: the check reads every chapter."""
+    for n in (1, 2, 3):
+        _chapter(tmp_path, f"s_{n}", [f"line {n}"])
+    def rng(pid, a, b, pieces):
+        m = tmp_path / pid
+        m.mkdir()
+        (m / "project.json").write_text(json.dumps({"kind": "range", "chapters_start": a, "chapters_end": b,
+                                                    "merged_from": [{"project": x} for x in pieces]}))
+        return m
+    rng("s_ch1-2", 1, 2, ["s_1", "s_2"])
+    top = rng("s_ch1-3", 1, 3, ["s_ch1-2", "s_3"])
+    assert pc.script_text(str(top)) == ("line 1\n\nline 2\n\nline 3", [])
+    rng("s_ch1-4", 1, 4, ["s_ch1-3", "s_4"])
+    assert pc.script_text(str(tmp_path / "s_ch1-4"))[1] == ["s_4"]
+
+
 def test_an_unreadable_answer_is_never_a_pass():
     with pytest.raises(pc.PostCheckError) as e:
         pc.parse_reply("Looks fine to me!")

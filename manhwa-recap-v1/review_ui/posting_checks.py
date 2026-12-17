@@ -69,21 +69,24 @@ def _beats_text(pdir):
     return " ".join(out)
 
 
-def script_text(pdir):
+def script_text(pdir, _depth=0):
     """The narration of the video in pdir: its own segments, or for a merged video the
-    segments of each chapter that went into it, in order. -> (text, [missing piece ids])."""
+    segments of each chapter that went into it, in order. A piece that is itself a merged
+    video (a cumulative merge extends the posted one: ch1-14 + ch15) is read the same way.
+    -> (text, [missing piece ids])."""
     meta = _read_json(os.path.join(pdir, "project.json")) or {}
-    if meta.get("kind") == "range" and meta.get("merged_from"):
+    if meta.get("kind") == "range" and meta.get("merged_from") and _depth < 8:
         parts, missing = [], []
         root = os.path.dirname(pdir.rstrip("/"))
         for pc in meta["merged_from"]:
             pid = (pc or {}).get("project") or ""
             if not pid or "/" in pid or ".." in pid:
                 continue
-            t = _beats_text(os.path.join(root, pid))
+            t, sub_missing = script_text(os.path.join(root, pid), _depth + 1)
+            missing.extend(sub_missing)
             if t:
                 parts.append(t)
-            else:
+            elif not sub_missing:
                 missing.append(pid)
         return "\n\n".join(parts), missing
     return _beats_text(pdir), []
