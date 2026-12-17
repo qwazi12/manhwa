@@ -2690,3 +2690,4 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - MSP 99-104 is still `failed` (script check: spoiler). Waiting for the owner to choose A or B.
 - Batch 2: only talent-swallowing-magician qualifies (posted through 153, nothing queued). Handing over ch154. The other posted series already have a queued video, are paused, or have never posted (those wait for the first-merge branch deploy).
 - 2026-12-17 ~07:55Z: talent-swallowing-magician_154 handed over (job d1491408b113; 94 panels, 85 lines, ~1,360 words, 3 short quotes). Unnamed on purpose: the red-haired man with the Senate elders, the Hawk's Beak swordsman, the Red Castle's white-haired commander. Auto-append should extend 147-153 → 147-154 (Flamingo). Chapters 146 and 155 are untouched; 155 waits until 147-154 has posted.
+- 2026-12-17 08:04Z: talent-swallowing-magician_ch147-154 queued (Flamingo), 7th in the Flamingo line.
