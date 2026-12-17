@@ -12991,6 +12991,7 @@ def api_storage_offload_restore(body: OffloadRestoreIn):
 def _scheduler_pass():
     _SCHED["last_run"] = time.time()
     for name, fn in (("budget", _resume_budget_paused), ("archive", _archive_sweep),
+                     ("auto approve", _auto_approve_pass),
                      ("posting", _schedule_post_pass), ("daily summary", _daily_summary_pass),
                      ("demand", _demand_pass),
                      ("new sources", _check_new_sources), ("publish prep", _publish_prep_pass),
@@ -14969,6 +14970,112 @@ def _daily_summary_pass(now=None):
     _ds.save(_i.PROJECTS, out)
     _ev("publish", out["text"], "warn" if out["refused"] else "ok")
     return out
+
+
+AUTO_APPROVE_NOTE = ("Approved automatically: the Posting Review sheet is off (owner, 2026-12-15); "
+                     "the checks before upload decide whether it posts")
+_AA_NOTED = {}          # (project, why) -> when it was last put in the activity log
+
+
+def _auto_approve_off():
+    return os.environ.get("AUTO_APPROVE_OFF", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _auto_approve_pass(apply=True, now=None):
+    """Scheduler step (2026-12-17). With the Posting Review sheet off, nothing moved a
+    rendered video from Video review into the posting queue (the sheet's Approve did
+    that), so every slot skipped with "the queue is empty". While the gate is off and
+    the posting schedule is on, finished videos are approved the way the Approve button
+    does it (same refusals) and so join the queue; the checks before each upload (channel
+    registry, Claude script read) and the hold window still stand between the queue and
+    YouTube. Paused series, a chapter a longer waiting video holds, a video sent back and
+    a series that posts as merges (its chapter waits for the merge) are left alone.
+    AUTO_APPROVE_OFF=1 turns this step off; AUTO_APPROVE_PER_PASS (10) bounds a pass."""
+    import auto_approve as _aa
+    import ingest as _i
+    now = now or time.time()
+    root = _i.PROJECTS
+    if _auto_approve_off():
+        return {"on": False, "why": "AUTO_APPROVE_OFF"}
+    if _sg.enabled(root):
+        return {"on": False, "why": "the Posting Review sheet gate is on: Approve in the sheet"}
+    if not (_studio.load().get("schedule") or {}).get("enabled"):
+        return {"on": False, "why": "the posting schedule is off"}
+    pending = _pending_exports()
+    if not pending:
+        return {"on": True, "approved": [], "skipped": {}}
+    rows = {r["id"]: r for r in _chapter_rows()}
+    paused = _paused_series_ids()
+    cands = []
+    for pid, p in pending.items():
+        r = rows.get(pid)
+        if not r:
+            continue
+        pdir = project_dir_for(pid)
+        try:
+            sid, _s, n, meta = _series_ident(pdir)
+            if meta.get("kind") == "range":
+                a_, e_ = int(meta["chapters_start"]), int(meta["chapters_end"])
+            else:
+                a_ = e_ = n
+        except Exception:  # noqa — an unreadable project is never approved
+            continue
+        cands.append({"project": pid, "name": p["name"], "sid": sid, "start": a_, "end": e_,
+                      "mtime": p.get("mtime"), "status_key": (r.get("status") or {}).get("key"),
+                      "review_status": p.get("review_status"), "paused": bool(sid and sid in paused)})
+    try:
+        limit = max(1, int(os.environ.get("AUTO_APPROVE_PER_PASS", "10")))
+    except ValueError:
+        limit = 10
+    picks, skipped = _aa.pick(cands, limit)
+    approved = []
+    for c in picks:
+        pid, name = c["project"], c["name"]
+        pdir = project_dir_for(pid)
+        md = {**publish_defaults(pdir), **(load_publish(pdir).get(name) or {})}
+        why = _channel_guard(pdir, list(md.get("targets") or []))
+        if why:
+            skipped[pid] = why
+            continue
+        if not apply:
+            approved.append(pid)
+            continue
+        try:
+            if c["review_status"] == "approved":
+                added, _skip = _pq.add(root, [{"project": pid, "name": name}])
+                if not added:
+                    continue
+            else:
+                api_review_save(ReviewIn(project=pid, name=name, status="approved", notes=AUTO_APPROVE_NOTE))
+        except HTTPException as e:
+            skipped[pid] = str(e.detail)
+            continue
+        except Exception as e:  # noqa — one video must not stop the rest
+            skipped[pid] = f"{type(e).__name__}: {str(e)[:200]}"
+            continue
+        approved.append(pid)
+        _ev("publish", f"{_pretty(pid)}: approved automatically (review sheet is off) → on the posting "
+                       "schedule; the checks run before it uploads", "ok")
+    if apply:
+        fresh = 0
+        for pid, why in skipped.items():
+            key = (pid, why)
+            if now - _AA_NOTED.get(key, 0) < 24 * 3600:
+                continue
+            _AA_NOTED[key] = now
+            fresh += 1
+            _ev("publish", f"{_pretty(pid)}: not approved automatically — {why}", "info")
+        if approved or fresh:
+            print(f"[auto-approve] approved {len(approved)}: {', '.join(approved) or '-'}; "
+                  f"left {len(skipped)}: " + "; ".join(f"{k} ({v[:80]})" for k, v in sorted(skipped.items())),
+                  flush=True)
+    return {"on": True, "approved": approved, "skipped": skipped}
+
+
+@app.get("/api/posting/auto_approve")
+def api_posting_auto_approve():
+    """Read-only: what the auto-approve step would do now (nothing is approved)."""
+    return _auto_approve_pass(apply=False)
 
 
 @app.get("/api/posting/daily")
