@@ -69,18 +69,32 @@ def _beats_text(pdir):
     return " ".join(out)
 
 
-def script_text(pdir):
+def script_text(pdir, _depth=0, _seen=None):
     """The narration of the video in pdir: its own segments, or for a merged video the
-    segments of each chapter that went into it, in order. -> (text, [missing piece ids])."""
+    segments of each chapter that went into it, in order. A merge built on an earlier
+    merge (cumulative auto-append: 361-375 = the 361-374 merge + 375) is followed into
+    that merge's own pieces (2026-12-17: seven Flamingo videos were refused at 10:00
+    because the earlier merge has no segments.json of its own).
+    -> (text, [missing piece ids])."""
     meta = _read_json(os.path.join(pdir, "project.json")) or {}
     if meta.get("kind") == "range" and meta.get("merged_from"):
+        seen = set(_seen or ()) | {os.path.basename(pdir.rstrip("/"))}
         parts, missing = [], []
         root = os.path.dirname(pdir.rstrip("/"))
         for pc in meta["merged_from"]:
             pid = (pc or {}).get("project") or ""
             if not pid or "/" in pid or ".." in pid:
                 continue
-            t = _beats_text(os.path.join(root, pid))
+            ppath = os.path.join(root, pid)
+            t = _beats_text(ppath)
+            if not t and pid not in seen and _depth < 6:
+                pm = _read_json(os.path.join(ppath, "project.json")) or {}
+                if pm.get("kind") == "range" and pm.get("merged_from"):
+                    t, sub_missing = script_text(ppath, _depth + 1, seen)
+                    missing.extend(sub_missing)
+                    if t:
+                        parts.append(t)
+                    continue
             if t:
                 parts.append(t)
             else:

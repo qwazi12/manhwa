@@ -215,3 +215,47 @@ def test_daily_summary_is_written_once_after_the_hour(tmp_path):
     assert day == "2026-12-16"
     ds.save(root, {"day": day, "text": "x"})
     assert ds.due(root, at(f"{ds.SUMMARY_HOUR}:45")) is None
+
+
+# ------------------------------------------------------------------ nested merges (2026-12-17)
+def _write(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f)
+
+
+def _chapter(root, pid, text):
+    _write(os.path.join(root, pid, "segments.json"), {"segments": [{"beats": [{"text": text}]}]})
+    _write(os.path.join(root, pid, "project.json"), {"id": pid})
+
+
+def _range(root, pid, pieces):
+    _write(os.path.join(root, pid, "project.json"),
+           {"kind": "range", "merged_from": [{"project": p} for p in pieces]})
+
+
+def test_script_of_a_merge_built_on_an_earlier_merge(tmp_path):
+    root = str(tmp_path)
+    for n in (361, 372, 373, 374, 375):
+        _chapter(root, f"fv_{n}", f"chapter {n}")
+    _range(root, "fv_ch361-372", ["fv_361", "fv_372"])
+    _range(root, "fv_ch361-374", ["fv_ch361-372", "fv_373", "fv_374"])
+    _range(root, "fv_ch361-375", ["fv_ch361-374", "fv_375"])
+    text, missing = pc.script_text(os.path.join(root, "fv_ch361-375"))
+    assert missing == []
+    assert text.split("\n\n") == ["chapter 361", "chapter 372", "chapter 373", "chapter 374", "chapter 375"]
+
+
+def test_a_missing_chapter_inside_a_nested_merge_is_still_named(tmp_path):
+    root = str(tmp_path)
+    _chapter(root, "fv_375", "chapter 375")
+    _range(root, "fv_ch361-374", ["fv_361", "fv_374"])
+    _range(root, "fv_ch361-375", ["fv_ch361-374", "fv_375"])
+    text, missing = pc.script_text(os.path.join(root, "fv_ch361-375"))
+    assert missing == ["fv_361", "fv_374"] and text == "chapter 375"
+
+
+def test_a_merge_that_names_itself_does_not_loop(tmp_path):
+    root = str(tmp_path)
+    _range(root, "loop_ch1-2", ["loop_ch1-2"])
+    assert pc.script_text(os.path.join(root, "loop_ch1-2")) == ("", ["loop_ch1-2"])
