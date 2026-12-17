@@ -17,6 +17,11 @@ os.environ.setdefault("CHAPTER_ROWS_TTL", "0")
 # The Claude script read before each upload (posting_checks.py) would call Claude; the
 # publish tests fake the upload only. test_sheet_replacement.py turns it on with a fake reply.
 os.environ.setdefault("POST_SCRIPT_CHECK_OFF", "1")
+# Fully automatic posting (owner 2026-12-16): first merges and automatic approval of merged
+# videos. Off for the older suites, which pin the rules before it; test_auto_release.py
+# turns them on.
+os.environ.setdefault("AUTO_FIRST_MERGE_MIN", "0")
+os.environ.setdefault("AUTO_RELEASE", "0")
 
 
 def pytest_ignore_collect(collection_path, config):
