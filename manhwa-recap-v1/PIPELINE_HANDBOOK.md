@@ -915,6 +915,8 @@ Spec: `docs/audit/07_THUMBNAIL_RECIPE.md`. Engine: `review_ui/thumbnail_studio.p
 - **Hold window and ⏹ Stop:** videos upload hours before their slot and sit Scheduled (private) on YouTube until it. While a posted card shows "🕒 goes public …", **⏹ Stop** keeps it private for good (it reads YouTube back and tells you if that didn't work). A video already public is never changed by Stop.
 - **Daily summary:** after 11 pm ET, Logs gets one line per day: what posted to each channel, what was refused and why, what was stopped (`GET /api/posting/daily`).
 
+- **Fully automatic (owner, 2026-12-16):** the scheduler builds a never-posted series' first merged video once `AUTO_FIRST_MERGE_MIN` (6) chapters in a row are rendered, and fetches a finished merged video back from Drive when the 7-day cleanup removed it (`_auto_release_pass`); the `auto approve` step (auto_approve.py) then queues it. The checks before upload and the hold window with ⏹ Stop are the gates. `GET /api/auto-release` shows what it would do; `AUTO_RELEASE=0` turns the restore off.
+
 ## E15. 📈 Demand research (2026-10-04) — suggestions only
 
 - **What it measures:** once a week (or when you press **📈 check demand** on the Series board), each series gets one YouTube search for recaps of it. Only videos whose titles really name the series count. The signal is the typical (median) **views per day** of those recaps. It also counts how many were posted in the last 90 days, which shows how crowded the topic is.

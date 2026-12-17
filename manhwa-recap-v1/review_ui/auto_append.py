@@ -45,7 +45,7 @@ ELIGIBLE = ("review_pending",)
 MODES = ("cumulative", "fresh")
 
 
-def decide(posted, singles, pending, min_new=1, mode="fresh", skip=()):
+def decide(posted, singles, pending, min_new=1, mode="fresh", skip=(), first_min=0):
     """What to build for one series, or why not.
 
     mode: "fresh" — the merge starts after the last posted video and "base"
@@ -65,9 +65,14 @@ def decide(posted, singles, pending, min_new=1, mode="fresh", skip=()):
              Damn Reincarnation 85 and 91 repeat the chapter before); the run of
              new chapters steps over them instead of stopping there.
 
+    first_min: owner, 2026-12-16 ("fully automatic"): a series with nothing
+             posted and no waiting merge gets its FIRST merge once this many
+             consecutive chapters are rendered (0 = never, the rule before).
+
     Returns {"action": "build", "base", "start", "end", "projects", "retire"}
     or {"action": "none" | "wait", "why"}. "base" is the posted video whose
-    title / tags / thumbnail the new merge borrows; it is not part of it.
+    title / tags / thumbnail the new merge borrows; it is not part of it
+    (None for a first merge, which also carries "first": True).
     """
     if mode not in MODES:
         raise ValueError(f"unknown merge mode {mode!r}")
@@ -75,6 +80,8 @@ def decide(posted, singles, pending, min_new=1, mode="fresh", skip=()):
     if ext:
         return ext
     if not posted:
+        if first_min > 0 and not pending:
+            return _decide_first(singles, first_min, skip)
         return {"action": "none", "why": "nothing posted yet"}
     base = max(posted, key=lambda p: (int(p["end"]), float(p.get("at") or 0)))
     if mode == "cumulative":
@@ -109,6 +116,21 @@ def decide(posted, singles, pending, min_new=1, mode="fresh", skip=()):
     return {"action": "build", "base": base, "start": start, "end": last,
             "projects": [singles[c]["project"] for c in run],
             "retire": [p["project"] for p in stale]}
+
+
+def _decide_first(singles, first_min, skip=()):
+    """A series' first video: the run of rendered chapters from the lowest one
+    that can join a merge, built once `first_min` are ready."""
+    ok = sorted(n for n, s in singles.items()
+                if s.get("has_video") and not s.get("superseded") and s.get("status") in ELIGIBLE)
+    if not ok:
+        return {"action": "none", "why": "nothing posted yet and no rendered chapter to start the first video"}
+    run = _new_run(singles, {}, ok[0], skip)
+    if len(run) < first_min:
+        return {"action": "wait", "why": f"{len(run)} chapter(s) ready from {ok[0]}; the first video is built "
+                                         f"once {first_min} in a row are"}
+    return {"action": "build", "base": None, "first": True, "start": run[0], "end": run[-1],
+            "projects": [singles[c]["project"] for c in run], "retire": []}
 
 
 def _new_run(singles, pend, first, skip=()):

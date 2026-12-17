@@ -4684,6 +4684,109 @@ def _auto_append_min():
         return default
 
 
+def _auto_first_merge_min():
+    """Owner, 2026-12-16 ("fully automatic"): chapters in a row needed before a
+    series with nothing posted gets its first merged video. AUTO_FIRST_MERGE_MIN
+    on Railway, default 6; 0 = never (first merges by hand, as before)."""
+    try:
+        return max(0, int(os.environ.get("AUTO_FIRST_MERGE_MIN", "6")))
+    except ValueError:
+        return 6
+
+
+def _auto_release_enabled():
+    """Owner, 2026-12-16: "Fully automatic" — a finished merged video is approved
+    and queued by itself; the checks before upload (_channel_guard,
+    _posting_checks) and the hold window with Stop are the gates. AUTO_RELEASE=0
+    on Railway puts merges back in Needs review for a person."""
+    return os.environ.get("AUTO_RELEASE", "1").strip().lower() not in ("0", "false", "off", "no")
+
+
+_AUTO_RELEASE = {"last_run": None, "seen": {}}
+
+
+def _auto_release_candidates():
+    """Built, unposted merged videos still waiting for a verdict, oldest first:
+    [(pid, pdir, export name)]."""
+    import ingest as _i
+    q = _pq.load(_i.PROJECTS).get("items", [])
+    out = []
+    for pid in sorted(os.listdir(_i.PROJECTS)) if os.path.isdir(_i.PROJECTS) else []:
+        pdir = os.path.join(_i.PROJECTS, pid)
+        if pid.startswith("_") or not os.path.isdir(pdir):
+            continue
+        meta = _read_json(os.path.join(pdir, "project.json")) or {}
+        b = meta.get("build") or {}
+        name = b.get("export") or ""
+        if meta.get("kind") != "range" or b.get("status") != "done" or not name:
+            continue
+        if _posted_names(pdir) or any(it.get("project") == pid for it in q):
+            continue                      # posted, or the queue already knows it (queued, posting, failed)
+        rv = review_state(pdir, name)
+        if rv["status"] != "review_pending" or rv["superseded"]:
+            continue                      # a person's verdict, or it must be rebuilt first
+        out.append((float(b.get("at") or 0), pid, pdir, name))
+    return [(pid, pdir, name) for _at, pid, pdir, name in sorted(out)]
+
+
+def _auto_release_pass(apply=True, restore_limit=1):
+    """Scheduler step after auto-append: a finished merged video whose file was
+    cleared from the server (prune_exports) is fetched back from its Drive copy
+    (at most `restore_limit` per pass, for disk). Approving it is left to the
+    "auto approve" step (auto_approve.py, 5e509fc) on its next pass, so one set
+    of rules (longer merge wins, paused series) decides what is queued. Videos
+    still on disk are that step's alone. Paused and blocked series are left
+    alone. Each outcome is logged once."""
+    if not _auto_release_enabled():
+        return []
+    import channels as _ch
+    _AUTO_RELEASE["last_run"] = time.time()
+    reg = _channel_registry()
+    paused = _paused_series_ids()
+    out, restored = [], 0
+    for pid, pdir, name in _auto_release_candidates():
+        sid = _series_ident(pdir)[0]
+        why = ""
+        if sid in paused:
+            why = "series paused by you"
+        elif not reg.get("implicit") and _ch.blocked(reg, _series_ids_of(pdir)):
+            why = "series is blocked from posting"
+        if not why and os.path.isfile(os.path.join(pdir, "exports", name)):
+            continue                      # on disk: the auto approve step decides it
+        row = {"project": pid, "name": name, "action": "skip" if why else "restore", "why": why}
+        out.append(row)
+        if why or not apply:
+            continue
+        try:
+            if restored >= restore_limit:
+                row.update(action="wait", why="another video is being fetched back from Drive first")
+                continue
+            if _merge_room([pid]):
+                row.update(action="wait", why=_merge_room([pid]))
+                continue
+            _restore_from_drive(pdir, name)
+            restored += 1
+            row["action"] = "restored"
+            _ev("publish", f"{_pretty(pid)}: merged video fetched back from Drive; "
+                           "the auto approve step queues it on its next pass", "ok")
+        except Exception as e:  # noqa — logged once; the next pass tries again
+            row.update(action="error", why=str(getattr(e, "detail", e))[:200])
+            if _AUTO_RELEASE["seen"].get(pid) != row["why"]:
+                _ev("publish", f"{_pretty(pid)}: couldn't fetch the merged video back from Drive — {row['why']}", "warn")
+            _AUTO_RELEASE["seen"][pid] = row["why"]
+    return out
+
+
+@app.get("/api/auto-release")
+def api_auto_release():
+    """What the automatic approval would do now (dry run), and when it last ran."""
+    return {"enabled": _auto_release_enabled(), "last_run": _AUTO_RELEASE["last_run"],
+            "first_merge_min": _auto_first_merge_min(),
+            "undo": "set AUTO_RELEASE=0 on Railway: pruned merged videos stay on Drive only; "
+                    "AUTO_APPROVE_OFF=1 stops the approval itself",
+            "videos": _auto_release_pass(apply=False) if _auto_release_enabled() else []}
+
+
 def _auto_append_holds():
     """FL-1 test (owner, 2026-11-06): {series_id: N}. Chapters N and later of
     these series post as singles instead of joining the posted video.
@@ -4895,7 +4998,8 @@ def _auto_append_pass(apply=True, limit=1):
             if sid in holds:                          # FL-1: these chapters post as singles
                 singles = {n: x for n, x in singles.items() if n < holds[sid]}
             d = _aa.decide(posted, singles, pending, min_new=_auto_append_min(), mode=_auto_append_mode(),
-                           skip=_autopilot.skipped_chapters(_ingest_mod.PROJECTS, sid))
+                           skip=_autopilot.skipped_chapters(_ingest_mod.PROJECTS, sid),
+                           first_min=_auto_first_merge_min())
             d["series"] = sid
             out.append(d)
             if not apply:
@@ -4903,7 +5007,31 @@ def _auto_append_pass(apply=True, limit=1):
             key = (d["action"], d.get("why") or (d.get("start"), d.get("end")))
             if d["action"] == "wait" and _AUTO_APPEND["seen"].get(sid) != key:
                 _ev("publish", f"{_series_label(sid, posted[-1]['project'] if posted else '')}: new chapters waiting for the next merge — {d['why']}", "info")
-            if d["action"] == "build" and started < limit:
+            if d["action"] == "build" and d.get("first") and started < limit:
+                room = _merge_room(d["projects"])
+                label = _series_label(sid, d["projects"][0])
+                if room:
+                    d = {**d, "action": "wait", "why": room}
+                    out[-1] = d
+                    key = ("wait", room)
+                    if _AUTO_APPEND["seen"].get(sid) != key:
+                        _ev("publish", f"{label}: first video {d['start']}-{d['end']} waits to be merged — {room}", "info")
+                    _AUTO_APPEND["seen"][sid] = key
+                    continue
+                try:
+                    r = api_range_build(RangeIn(projects=d["projects"]))
+                    started += 1
+                    d["started"] = r.get("project")
+                    _ev("publish", f"{label}: nothing posted yet → building the first video "
+                                   f"{d['start']}-{d['end']}", "ok")
+                except Exception as e:  # noqa
+                    d["error"] = str(getattr(e, "detail", e))[:200]
+                    key = ("error", d["error"])
+                    if _AUTO_APPEND["seen"].get(sid) != key:
+                        _ev("publish", f"{label}: couldn't build the first video — {d['error']}", "warn")
+                _AUTO_APPEND["seen"][sid] = key
+                continue
+            if d["action"] == "build" and not d.get("first") and started < limit:
                 base = d["base"]
                 room = _merge_room(d["projects"])
                 if room:
@@ -12997,6 +13125,7 @@ def _scheduler_pass():
                      ("new sources", _check_new_sources), ("publish prep", _publish_prep_pass),
                      ("drive archive", _drive_archive_pass),
                      ("auto append", _auto_append_pass),
+                     ("auto release", _auto_release_pass),
                      ("new-chapter check", _monitor_watchdog),
                      ("autopilot", lambda: _autopilot.tick(_ingest_mod.PROJECTS, _ap_deps())),
                      ("backup", lambda: __import__("backup").maybe_run_nightly_backup())):
