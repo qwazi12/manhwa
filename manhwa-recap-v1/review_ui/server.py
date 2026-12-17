@@ -4730,11 +4730,13 @@ def _auto_release_candidates():
 
 
 def _auto_release_pass(apply=True, restore_limit=1):
-    """Scheduler step after auto-append: approve each finished merged video as
-    POST /api/review {status: approved} would (same checks), which queues it for
-    the next free slot. A file cleared from the server is fetched back from its
-    Drive copy first (at most `restore_limit` per pass, for disk). Paused and
-    blocked series are left alone. Each outcome is logged once."""
+    """Scheduler step after auto-append: a finished merged video whose file was
+    cleared from the server (prune_exports) is fetched back from its Drive copy
+    (at most `restore_limit` per pass, for disk). Approving it is left to the
+    "auto approve" step (auto_approve.py, 5e509fc) on its next pass, so one set
+    of rules (longer merge wins, paused series) decides what is queued. Videos
+    still on disk are that step's alone. Paused and blocked series are left
+    alone. Each outcome is logged once."""
     if not _auto_release_enabled():
         return []
     import channels as _ch
@@ -4749,29 +4751,28 @@ def _auto_release_pass(apply=True, restore_limit=1):
             why = "series paused by you"
         elif not reg.get("implicit") and _ch.blocked(reg, _series_ids_of(pdir)):
             why = "series is blocked from posting"
-        row = {"project": pid, "name": name, "action": "skip" if why else "approve", "why": why}
+        if not why and os.path.isfile(os.path.join(pdir, "exports", name)):
+            continue                      # on disk: the auto approve step decides it
+        row = {"project": pid, "name": name, "action": "skip" if why else "restore", "why": why}
         out.append(row)
         if why or not apply:
             continue
         try:
-            if not os.path.isfile(os.path.join(pdir, "exports", name)):
-                if restored >= restore_limit:
-                    row.update(action="wait", why="another video is being fetched back from Drive first")
-                    continue
-                if _merge_room([pid]):
-                    row.update(action="wait", why=_merge_room([pid]))
-                    continue
-                _restore_from_drive(pdir, name)
-                restored += 1
-            api_review_save(ReviewIn(project=pid, name=name, status="approved",
-                                     notes="approved automatically (owner 2026-12-16: fully automatic posting)"))
-            row["action"] = "approved"
-            _ev("publish", f"{_pretty(pid)}: merged video approved automatically → posting queue "
-                           "(checked before upload; Stop works until it goes public)", "ok")
+            if restored >= restore_limit:
+                row.update(action="wait", why="another video is being fetched back from Drive first")
+                continue
+            if _merge_room([pid]):
+                row.update(action="wait", why=_merge_room([pid]))
+                continue
+            _restore_from_drive(pdir, name)
+            restored += 1
+            row["action"] = "restored"
+            _ev("publish", f"{_pretty(pid)}: merged video fetched back from Drive; "
+                           "the auto approve step queues it on its next pass", "ok")
         except Exception as e:  # noqa — logged once; the next pass tries again
             row.update(action="error", why=str(getattr(e, "detail", e))[:200])
             if _AUTO_RELEASE["seen"].get(pid) != row["why"]:
-                _ev("publish", f"{_pretty(pid)}: couldn't approve the merged video automatically — {row['why']}", "warn")
+                _ev("publish", f"{_pretty(pid)}: couldn't fetch the merged video back from Drive — {row['why']}", "warn")
             _AUTO_RELEASE["seen"][pid] = row["why"]
     return out
 
@@ -4781,8 +4782,8 @@ def api_auto_release():
     """What the automatic approval would do now (dry run), and when it last ran."""
     return {"enabled": _auto_release_enabled(), "last_run": _AUTO_RELEASE["last_run"],
             "first_merge_min": _auto_first_merge_min(),
-            "undo": "set AUTO_RELEASE=0 on Railway: merged videos wait in Needs review again; "
-                    "Stop on the Posting schedule keeps a scheduled video private",
+            "undo": "set AUTO_RELEASE=0 on Railway: pruned merged videos stay on Drive only; "
+                    "AUTO_APPROVE_OFF=1 stops the approval itself",
             "videos": _auto_release_pass(apply=False) if _auto_release_enabled() else []}
 
 

@@ -1,7 +1,7 @@
 """Fully automatic posting (owner, 2026-12-16): a series with nothing posted gets its
 first merged video once AUTO_FIRST_MERGE_MIN chapters in a row are rendered, and a
-finished merged video is approved and queued by itself (fetched back from Drive when
-the server cleared it). Paused / blocked series and a person's verdict are left alone.
+finished merged video cleared from disk is fetched back from Drive (auto_approve.py then
+queues it). Paused / blocked series and a person's verdict are left alone.
 No network: the build, Drive and the queue's neighbours are faked."""
 import json
 import os
@@ -78,12 +78,9 @@ def _queued(root):
     return [(x["project"], x["name"]) for x in pq.load(root)["items"] if x["status"] == "queued"]
 
 
-def test_a_finished_merge_is_approved_and_queued(lib):
-    _p, name = _range(lib, "hound_ch1-6", 1, 6)
-    out = server._auto_release_pass()
-    assert out[0]["action"] == "approved"
-    assert _queued(lib) == [("hound_ch1-6", name)]
-    assert server._auto_release_pass() == []            # never twice
+def test_a_merge_still_on_disk_is_left_to_auto_approve(lib):
+    _range(lib, "hound_ch1-6", 1, 6)
+    assert server._auto_release_pass() == [] and _queued(lib) == []   # one approver: auto_approve.py
 
 
 def test_a_cleared_merge_is_fetched_back_from_drive_one_per_pass(lib, monkeypatch):
@@ -92,9 +89,9 @@ def test_a_cleared_merge_is_fetched_back_from_drive_one_per_pass(lib, monkeypatc
     _range(lib, "hound_ch1-6", 1, 6, exported=False)
     _range(lib, "hound_ch7-12", 7, 12, exported=False)
     out = server._auto_release_pass()
-    assert [r["action"] for r in out] == ["approved", "wait"] and got == ["drvhound_ch1-6"]
+    assert [r["action"] for r in out] == ["restored", "wait"] and got == ["drvhound_ch1-6"]
     server._auto_release_pass()
-    assert got == ["drvhound_ch1-6", "drvhound_ch7-12"] and len(_queued(lib)) == 2
+    assert got == ["drvhound_ch1-6", "drvhound_ch7-12"] and _queued(lib) == []   # queued by auto approve
 
 
 def test_no_file_and_no_drive_copy_is_reported_not_queued(lib):
@@ -104,10 +101,10 @@ def test_no_file_and_no_drive_copy_is_reported_not_queued(lib):
 
 
 def test_paused_blocked_and_reviewed_are_left_alone(lib, monkeypatch):
-    p, name = _range(lib, "hound_ch1-6", 1, 6)
+    p, name = _range(lib, "hound_ch1-6", 1, 6, exported=False)
     json.dump({name: {"status": "sent_back"}}, open(os.path.join(p, "reviews.json"), "w"))
-    _range(lib, "fog_ch1-6", 1, 6, sid="fog")
-    _range(lib, "mount_ch1-6", 1, 6, sid="mount")
+    _range(lib, "fog_ch1-6", 1, 6, sid="fog", exported=False)
+    _range(lib, "mount_ch1-6", 1, 6, sid="mount", exported=False)
     monkeypatch.setattr(server, "_paused_series_ids", lambda *a, **k: {"fog"})
     monkeypatch.setattr(server, "_channel_registry", lambda: {"blocked_series": ["mount"], "channels": []})
     out = {r["project"]: r for r in server._auto_release_pass()}
@@ -118,8 +115,8 @@ def test_paused_blocked_and_reviewed_are_left_alone(lib, monkeypatch):
 
 
 def test_off_switch_and_dry_run(lib, monkeypatch):
-    _range(lib, "hound_ch1-6", 1, 6)
-    assert server.api_auto_release()["videos"][0]["action"] == "approve" and _queued(lib) == []
+    _range(lib, "hound_ch1-6", 1, 6, exported=False)
+    assert server.api_auto_release()["videos"][0]["action"] == "restore" and _queued(lib) == []
     monkeypatch.setenv("AUTO_RELEASE", "0")
     assert server._auto_release_pass() == [] and _queued(lib) == []
 
