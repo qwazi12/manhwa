@@ -161,5 +161,6 @@ let the chapter use the paid steps, `DELETE /api/hand/<chapter>`.
 - **Run a pass now:** `POST /api/storage/offload/run {"max_gb": 10}` (background; watch the GET). Passes also run every `WORK_OFFLOAD_SECONDS`.
 - **Fetch a chapter back:** `POST /api/storage/offload/restore {"project": "<id>"}` (optionally `"kinds": ["crops"]`). Renders, board edits, opening a chapter and merge thumbnails do this by themselves.
 - **Pause sending:** set `WORK_OFFLOAD=0` on Railway (redeploys). Nothing already in Drive is lost; fetching back keeps working.
+- **Idle unfinished chapters (2026-12-18):** untouched for `WORK_IDLE_DAYS` (7) days they go to Drive too; GET shows `idle_days` and each plan item's `why` ("not finished, untouched N days"). Undo: `WORK_IDLE_DAYS=0`, then `POST /api/storage/offload/restore {project}` for any chapter you want back now.
 - **Failures:** a folder whose Drive copy doesn't match, or that can't be zipped for lack of room, stays on Railway; the Work log says why (`drive` events). A render whose files can't be fetched back stops with that reason instead of rendering without them.
 - **Undo for one chapter:** restore it (above). The zips stay in Drive; deleting them is a manual Drive action.

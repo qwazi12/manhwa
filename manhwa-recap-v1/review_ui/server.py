@@ -9417,6 +9417,13 @@ def _run_ingest_job(job_id, url, fresh=False, engine="gemini", variant="",
     name = _pretty(url, variant)
     _ev(who, f"{name} → started")
     last = {"stage": None}
+    try:                     # an idle chapter's pages/crops/voice may wait in Drive: the run reuses them
+        import ingest as _ing_wo
+        _wdir = os.path.join(_ing_wo.PROJECTS, _ing_wo.project_id(url, variant))
+        if os.path.isdir(_wdir):
+            _ensure_work_local(_wdir, why=" for its run")
+    except Exception as e:  # noqa — the run re-downloads what it lacks; say so
+        _ev(who, f"{name}: work files could not be fetched back from Drive — {str(e)[:160]}", "warn")
 
     def progress(stage, msg, pct):
         # the one place an ingest can be paused or stopped
@@ -9903,6 +9910,7 @@ def api_hand_status(pid: str):
            "voice_only": usage.voice_only(pid), "made": bool(meta.get("n_segments")),
            "guide": _hm.GUIDE}
     if state in ("ready", "written"):
+        _ensure_work_quiet(pdir, ("pages", "crops"), " for writing by hand")   # an idle chapter's panels wait in Drive
         out["panels"] = [{**p, "picture": f"/api/hand/{pid}/panel/{p['panel_id']}"} for p in _hm.panel_listing(pdir)]
         series = {}
         try:
@@ -9928,6 +9936,8 @@ def api_hand_status(pid: str):
 def api_hand_panel(pid: str, panel_id: str):
     path = os.path.join(_hand_dir(pid), "crops", os.path.basename(panel_id) + ".png")
     if not os.path.exists(path):
+        _ensure_work_quiet(_hand_dir(pid), ("crops",), " for writing by hand")
+    if not os.path.exists(path):
         raise HTTPException(404, "panel not found")
     return FileResponse(path, media_type="image/png")
 
@@ -9947,6 +9957,10 @@ def api_hand_write(pid: str, body: dict):
     url = prep.get("url") or meta.get("url") or ""
     if not re.match(r"^https?://", url):
         raise HTTPException(409, "this chapter has no source link on record: prepare it first (POST /api/hand/prepare)")
+    try:                     # its panels are checked and then made from: bring them back from Drive first
+        _ensure_work_local(pdir, why=" for its hand-over")
+    except Exception as e:  # noqa
+        raise HTTPException(409, f"this chapter's panels are in Drive and could not be fetched back: {str(e)[:200]}")
     rec, problems = _hm.validate(pdir, body)
     if problems:
         return JSONResponse({"ok": False, "problems": problems[:60], "n_problems": len(problems)}, status_code=422)
@@ -12916,6 +12930,10 @@ WORK_OFFLOAD = os.environ.get("WORK_OFFLOAD", "1") != "0"
 WORK_OFFLOAD_SECONDS = int(os.environ.get("WORK_OFFLOAD_SECONDS", "300"))
 WORK_OFFLOAD_PASS_GB = float(os.environ.get("WORK_OFFLOAD_PASS_GB", "6"))   # sent per pass, at most
 WORK_KINDS = ("pages", "crops", "audio")         # what a render / edit / thumbnail reads
+# A chapter that is not finished but untouched this many days goes too (owner,
+# 2026-12-18: hand-prepared chapters waiting to be written filled the volume).
+# It comes back when anything opens, writes, makes or renders it. 0 = off.
+WORK_IDLE_DAYS = float(os.environ.get("WORK_IDLE_DAYS", "7"))
 _OFFLOAD = {"last": None, "running": False, "last_error": None}
 _OFFLOAD_LOCK = threading.Lock()
 
@@ -12954,11 +12972,21 @@ def _work_offload_plan():
     held = _ret._held_merges(projects, queued)
     busy = _work_busy_projects()
     active = get_active_project_id()
+    try:                                     # a writer holding a chapter is working on it
+        import hand_made as _hmc
+        claimed = set(_hmc.claims(_i.PROJECTS))
+    except Exception:  # noqa
+        claimed = set()
+    now = time.time()
     out = []
     for pid, p in projects.items():
         if pid in busy or pid == active or policy.restricted(p["dir"]):
             continue
         why = _wo.chapter_is_done(p, held)
+        if not why and not p["range"] and WORK_IDLE_DAYS > 0 and pid not in claimed:
+            idle = _wo.idle_days(p["dir"], now)
+            if idle is not None and idle >= WORK_IDLE_DAYS:
+                why = f"not finished, untouched {int(idle)} days"
         kinds = WORK_KINDS + ("_revisions",) if why else ("_revisions",)
         cands = {k: b for k, b in _wo.candidates(p["dir"]).items() if k in kinds}
         if cands:
@@ -13073,7 +13101,7 @@ def api_storage_offload(detail: int = 0):
                 in_drive["kinds"][k] = in_drive["kinds"].get(k, 0) + int(rec[k].get("bytes") or 0)
     plan = _work_offload_plan()
     out = {"enabled": WORK_OFFLOAD, "drive_configured": _drive.configured(), "every_seconds": WORK_OFFLOAD_SECONDS,
-           "pass_gb": WORK_OFFLOAD_PASS_GB, "running": _OFFLOAD["running"], "last": _OFFLOAD["last"],
+           "pass_gb": WORK_OFFLOAD_PASS_GB, "idle_days": WORK_IDLE_DAYS, "running": _OFFLOAD["running"], "last": _OFFLOAD["last"],
            "last_error": _OFFLOAD["last_error"], "in_drive_only": in_drive,
            "next": {"chapters": len(plan), "bytes": sum(sum(x["kinds"].values()) for x in plan)},
            "undo": "POST /api/storage/offload/restore {project} fetches a chapter's folders back; "

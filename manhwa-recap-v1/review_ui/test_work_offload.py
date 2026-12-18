@@ -226,3 +226,61 @@ def test_merge_thumbnail_fetches_chapter_crops(root, monkeypatch):
     srv._work_offload_pass()
     assert ts.WORK_FETCH is not None
     assert ts.panel_paths(str(p)) == [str(p / "crops" / "a.png")]
+
+
+# ---- idle unfinished chapters (owner, 2026-12-18) --------------------------
+def _age(p, days):
+    import time as _t
+    t = _t.time() - days * 86400
+    for base, dirs, files in os.walk(p):
+        for n in dirs + files:
+            os.utime(os.path.join(base, n), (t, t))
+    os.utime(p, (t, t))
+
+
+def test_idle_days_ignores_offload_record(tmp_path):
+    p = tmp_path / "s_1"
+    (p / "crops").mkdir(parents=True)
+    _age(p, 10)
+    (p / wo.RECORD).write_text("{}")             # its own bookkeeping
+    os.utime(p, (os.stat(p / "crops").st_mtime,) * 2)
+    assert wo.idle_days(str(p)) >= 9.9
+    (p / "hand.json").write_text("{}")           # real work
+    assert wo.idle_days(str(p)) < 0.1
+    assert wo.idle_days(str(tmp_path / "missing")) is None
+
+
+def test_plan_sends_idle_unfinished_chapter(root, monkeypatch):
+    old = _chapter(root, "s_2", posted=False)
+    _age(old, 8)
+    fresh = _chapter(root, "s_3", posted=False)
+    _age(fresh, 2)
+    plan = {x["project"]: x for x in srv._work_offload_plan()}
+    assert set(plan) == {"s_2"} and plan["s_2"]["why"].startswith("not finished, untouched 8")
+    assert "crops" in plan["s_2"]["kinds"]
+    monkeypatch.setattr(srv, "WORK_IDLE_DAYS", 0)             # switch off
+    assert srv._work_offload_plan() == []
+
+
+def test_idle_rule_skips_claimed_busy_and_merges(root, monkeypatch):
+    import hand_made
+    for pid in ("s_2", "s_3"):
+        _age(_chapter(root, pid, posted=False), 30)
+    m = root / "s_ch1-6"
+    (m / "crops").mkdir(parents=True)
+    (m / "crops" / "x.png").write_bytes(b"x")
+    (m / "project.json").write_text(json.dumps({"kind": "range", "chapters_start": 1, "chapters_end": 6, "series_id": "s"}))
+    _age(m, 30)
+    monkeypatch.setattr(hand_made, "claims", lambda r, now=None: {"s_2": {"by": "w"}})
+    srv.JOBS["j"] = {"project": "s_3", "status": "queued"}
+    assert srv._work_offload_plan() == []
+
+
+def test_hand_panels_come_back_from_drive(root, monkeypatch):
+    p = _chapter(root, "s_2", posted=False)
+    _age(p, 30)
+    monkeypatch.setattr(wo.shutil, "disk_usage", lambda p: type("U", (), {"free": 10 ** 12})())
+    srv._work_offload_pass()
+    assert not (p / "crops").exists()
+    r = srv.api_hand_panel("s_2", "a")
+    assert (p / "crops" / "a.png").read_bytes() == b"a" * 100 and r.path.endswith("a.png")

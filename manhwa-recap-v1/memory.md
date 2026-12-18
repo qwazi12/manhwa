@@ -2691,3 +2691,11 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Batch 2: only talent-swallowing-magician qualifies (posted through 153, nothing queued). Handing over ch154. The other posted series already have a queued video, are paused, or have never posted (those wait for the first-merge branch deploy).
 - 2026-12-17 ~07:55Z: talent-swallowing-magician_154 handed over (job d1491408b113; 94 panels, 85 lines, ~1,360 words, 3 short quotes). Unnamed on purpose: the red-haired man with the Senate elders, the Hawk's Beak swordsman, the Red Castle's white-haired commander. Auto-append should extend 147-153 → 147-154 (Flamingo). Chapters 146 and 155 are untouched; 155 waits until 147-154 has posted.
 - 2026-12-17 08:04Z: talent-swallowing-magician_ch147-154 queued (Flamingo), 7th in the Flamingo line.
+
+### 2026-12-18 — Fix (branch fix/offload-idle-chapters, NOT deployed): offload idle unfinished chapters to Drive (owner: "Yes proceed" on option 1)
+- Measured first (read-only ssh): of 263 chapters still holding crops/, 213 are hand-prepared (hand_prep.json) and never written, 26 written, 24 neither; 134 date from Dec 5.
+- Change: `WORK_IDLE_DAYS` (default 7, 0 = off). `_work_offload_plan` now also sends pages/crops/audio of a single chapter that is not finished and whose folder (top-level entries; offload.json ignored; `work_offload.idle_days`) is untouched ≥ N days. Never: merges, hand-claimed chapters, open chapter, busy chapters, restricted.
+- Fetch-back added where these chapters are read without one before: GET /api/hand/{pid} (pages+crops), GET /api/hand/{pid}/panel/{id} (crops), POST /api/hand/{pid} (all, 409 if Drive fails), start of `_run_ingest_job` (warn and continue). Render, board edits, chapter open already fetched back.
+- Not changed: the range builder's crop copy for merge thumbnails (pre-existing: it already skips offloaded posted chapters; thumbnail_studio fetches via WORK_FETCH).
+- Tests: test_work_offload.py +4 (18 pass); review_ui suite 924 passed, 2 skipped. Docs: CONFIG.md, RUNBOOK.md.
+- Expected after deploy: roughly 13–15 GB freed over ~3 passes (6 GB/pass, every 5 min). Unverified until deployed. Rollback: WORK_IDLE_DAYS=0.

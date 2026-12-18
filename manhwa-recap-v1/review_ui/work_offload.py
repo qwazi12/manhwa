@@ -276,6 +276,29 @@ def ensure_local(pdir, kinds=None, _open=None):
     return done
 
 
+def idle_days(pdir, now=None):
+    """Days since anything in this chapter folder last changed: the folder,
+    its top-level files and its sub-folders (a file written inside crops/
+    changes crops/). Its own offload bookkeeping does not count. None when
+    unreadable."""
+    now = time.time() if now is None else now
+    newest = None
+    try:
+        newest = os.stat(pdir).st_mtime
+        with os.scandir(pdir) as it:
+            for e in it:
+                if e.name in (RECORD, RECORD + ".tmp", TMP):
+                    continue
+                try:
+                    m = e.stat(follow_symlinks=False).st_mtime
+                except OSError:
+                    continue
+                newest = m if newest is None else max(newest, m)
+    except OSError:
+        return None
+    return max(0.0, (now - newest) / 86400.0)
+
+
 def chapter_is_done(p, held):
     """Why a surveyed chapter (retention.survey) is finished, or None.
     Finished = its own video is posted, or a merged video that holds it is
