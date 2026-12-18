@@ -2703,3 +2703,9 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Lazy Lord 149-154: its queue row points at a .part.mp4 (an unfinished render), so it was left out. Auto-append reports "no rendered chapter to start the first video".
 - Auto-append (first-merge rule live) will build 0tqq 1-6 and wandering-knight 1-6. Reincarnated Murim Lord (5), Necromancer (4) and Dungeon Cleaning (1) wait for 6 in a row.
 - /api/studio timed out twice (>100 s) after the deploy; /api/jobsbar answers in 0.1 s. To watch.
+
+### 2026-12-17 — owner: "Render all the videos" — hand-writing the backlog
+- 202 waiting chapters in 31 series. Skipped: paused or blocked series (incl. Overgeared, Solo Leveling Ragnarok, Doom Breaker). MSP held (A/B pending). Writer agents run in parallel, ≤4 chapters each, in order within a series, following scratch HAND_PROCEDURE.md (not committed). Plan: scratch WAVES.md.
+- Handed over (20): Heavenly Demon 207-210; MK 164; TSM 155; FV 376-377; AR 115; FK 58; RML 119; LL 155; DR 104; Blinker 106; Murim 257; DK 101; Dungeon 162-165. Running: HD 211-214, Hero Killer 286-289, Chronicles 86-89, Sashimi 95-98, Dungeon 166-167 + Patron 48-49.
+- The studio built and queued first merges 0tqq 1-6 and wandering-knight 1-6 (Heron).
+- New script-check refusal: absolute-regression 109-114 "spoiler: the script reveals that Sa-In is assassinated in the end". Held for the owner, like MSP 99-104.
