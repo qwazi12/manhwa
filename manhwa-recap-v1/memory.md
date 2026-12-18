@@ -2707,3 +2707,10 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Containment 07:15Z: `WORK_IDLE_DAYS=0` set on Railway (live: idle_days 0, next 0). Nothing deleted for good: binned files stay 30 days and every chapter's offload.json keeps its file id.
 - Fix: `_drive_place` falls back to the folder name (series slug + chapter); zips are named `<chapter folder>_<kind>.zip` so two chapters in one Drive folder never share a name; `work_offload._restore_one` takes our own recorded file out of the bin (`drive_store.untrash`) before fetching. Tests +3 (BinningDrive mimics the bin-on-upload); suite 927 passed, 2 skipped.
 - Next: deploy, restore the 37 via POST /api/storage/offload/restore, verify panels come back, then re-enable WORK_IDLE_DAYS=7.
+
+### 2026-12-18 ~08:00Z — Incident closed; idle offload back on (36a277e live)
+- 36a277e deployed (Railway SUCCESS 07:18Z). All 37 affected chapters restored via POST /api/storage/offload/restore: 37 ok / 0 failed; each folder's file count ≥ offload.json "files", local true. Viewed one restored panel (Space Marine 11, page011_panel_003): intact image; GET /api/hand shows 142 panels.
+- Checked all 412 Drive-only folder records: no two chapters share a Drive folder + kind.
+- WORK_IDLE_DAYS=7 set again. New-code round trip: necromancer_19 sent ≤15 min earlier, GET /api/hand → 138 panels. Pass: 54 chapters, 5.97 GB, 0 errors; no Drive error events since.
+- Disk: 7.4 GB free (04:55Z) → 21.42 GB free, 53% used (~08:00Z). 67 chapters / 4.5 GB still to go in the next passes (automatic).
+- Main = 36a277e. This entry is on branch fix/offload-idle-chapters only (a memory push to main would redeploy).
