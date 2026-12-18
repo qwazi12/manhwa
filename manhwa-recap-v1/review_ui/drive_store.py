@@ -253,6 +253,11 @@ def meta(file_id, _open=None):
     return _request("GET", f"{API}/files/{file_id}", {"fields": "id,name,size,md5Checksum,trashed"}, _open=_open)
 
 
+def untrash(file_id, _open=None):
+    """Take one of our own files back out of the bin (Drive keeps it 30 days)."""
+    return _request("PATCH", f"{API}/files/{file_id}", body={"trashed": False}, _open=_open)
+
+
 def download(file_id, dest, stop=None, _open=None):
     """Fetch a Drive file to dest (Scrapper's drive_sync lessons: stream to a
     private .part file, never trust the remote name as a path, and only a

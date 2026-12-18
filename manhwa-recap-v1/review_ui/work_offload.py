@@ -222,9 +222,13 @@ def _offload_one(pdir, kind, path, rec, series, chapter, free_bytes, _open):
         tmpd = os.path.join(pdir, TMP)
         os.makedirs(tmpd, exist_ok=True)
         zpath = os.path.join(tmpd, f"{kind.lstrip('_')}.zip")
+        # named after the chapter folder: an upload bins a same-named file in its
+        # Drive folder, so two chapters placed in one folder (a version, a chapter
+        # with no name on record) must never share a name
+        zname = f"{os.path.basename(os.path.abspath(pdir))}_{kind.lstrip('_')}.zip"
         try:
             _pack(path, zpath)
-            up = _drive.upload(zpath, f"{kind.lstrip('_')}.zip", c_id, _open=_open)
+            up = _drive.upload(zpath, zname, c_id, _open=_open)
             if not up.get("id") or not _drive._same(zpath, up):
                 raise OffloadError(f"Drive's copy of {kind} does not match (size/MD5) — kept here")
             prev = {"id": up["id"], "md5": up.get("md5Checksum"), "size": int(up.get("size") or 0),
@@ -244,6 +248,11 @@ def _restore_one(pdir, kind, rec, _open=None):
     os.makedirs(tmpd, exist_ok=True)
     zpath = os.path.join(tmpd, f"{kind.lstrip('_')}.zip")
     try:
+        # a same-named upload into the same Drive folder used to bin the copy
+        # before it (2026-12-18: unnamed chapters shared one folder). It is ours
+        # and its id is recorded: take it back out of the bin, then fetch it.
+        if _drive.meta(r["id"], _open=_open).get("trashed"):
+            _drive.untrash(r["id"], _open=_open)
         _drive.download(r["id"], zpath, _open=_open)      # size + MD5 checked
         dest = os.path.join(pdir, kind)
         os.makedirs(dest, exist_ok=True)

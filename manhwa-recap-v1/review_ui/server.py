@@ -12945,7 +12945,16 @@ def _drive_place(pdir):
     pmeta = _cs.project_meta(pdir)
     sid = (pmeta.get("series_id") or "").strip()
     named = _ingd.to_title_case(_ingd.clean_series_slug(sid)) if sid else (lab["series"] or "")
-    return _cs.clean_title(named, pmeta.get("url")), lab["chapter"]
+    chapter = lab["chapter"]
+    if not named or not chapter:
+        # a chapter prepared for writing by hand has no project.json yet: its
+        # folder name says what it is ("<series slug>_<n>")
+        base = os.path.basename(os.path.abspath(pdir))
+        slug, _, num = base.rpartition("_")
+        if slug and num:
+            named = named or _ingd.to_title_case(_ingd.clean_series_slug(slug))
+            chapter = chapter or num
+    return _cs.clean_title(named, pmeta.get("url")), chapter
 
 
 def _work_busy_projects():

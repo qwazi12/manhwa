@@ -2699,3 +2699,11 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Not changed: the range builder's crop copy for merge thumbnails (pre-existing: it already skips offloaded posted chapters; thumbnail_studio fetches via WORK_FETCH).
 - Tests: test_work_offload.py +4 (18 pass); review_ui suite 924 passed, 2 skipped. Docs: CONFIG.md, RUNBOOK.md.
 - Expected after deploy: roughly 13–15 GB freed over ~3 passes (6 GB/pass, every 5 min). Unverified until deployed. Rollback: WORK_IDLE_DAYS=0.
+
+### 2026-12-18 ~07:20Z — Deployed 84e4eee (idle offload); INCIDENT: Drive copies of unnamed chapters binned; switched off; fix
+- 84e4eee pushed to main 06:58Z (no jobs running; disk 15.65 GB free). Live: idle_days 7, 162 chapters / 16.5 GB eligible. Pass 1: 41 chapters, 5.97 GB freed, 0 errors; free 15.65 → 21.23 GB.
+- Restore check (GET /api/hand/0tqq-a-space-marine-gets-a-status-window_11) returned 0 panels; event: "could not fetch pages back from Drive: that Drive copy is in the bin".
+- Root cause: hand-prepared chapters have no project.json → `_drive_place` gave ("", "") → every one went to Drive `Unknown series/Chapter/` as `pages.zip` / `crops.zip`; `drive_store.upload` bins a same-named file in the folder first, so each upload binned the previous chapter's copy. 37 offloaded chapters have no project.json (affected); 260 others have project.json.
+- Containment 07:15Z: `WORK_IDLE_DAYS=0` set on Railway (live: idle_days 0, next 0). Nothing deleted for good: binned files stay 30 days and every chapter's offload.json keeps its file id.
+- Fix: `_drive_place` falls back to the folder name (series slug + chapter); zips are named `<chapter folder>_<kind>.zip` so two chapters in one Drive folder never share a name; `work_offload._restore_one` takes our own recorded file out of the bin (`drive_store.untrash`) before fetching. Tests +3 (BinningDrive mimics the bin-on-upload); suite 927 passed, 2 skipped.
+- Next: deploy, restore the 37 via POST /api/storage/offload/restore, verify panels come back, then re-enable WORK_IDLE_DAYS=7.

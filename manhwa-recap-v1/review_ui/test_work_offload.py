@@ -284,3 +284,69 @@ def test_hand_panels_come_back_from_drive(root, monkeypatch):
     assert not (p / "crops").exists()
     r = srv.api_hand_panel("s_2", "a")
     assert (p / "crops" / "a.png").read_bytes() == b"a" * 100 and r.path.endswith("a.png")
+
+
+# ---- 2026-12-18 incident: unnamed chapters shared one Drive folder ---------
+class BinningDrive(FakeDrive):
+    """Like Drive: an upload bins a same-named file in the same folder."""
+    def __init__(self):
+        super().__init__()
+        self.names, self.trashed = {}, set()
+
+    def install(self, mp):
+        super().install(mp)
+        mp.setattr(wo._drive, "untrash", self.untrash)
+
+    def upload(self, path, name, parent, stop=None, _open=None):
+        for fid, key in list(self.names.items()):
+            if key == (parent, name):
+                self.trashed.add(fid)
+        out = super().upload(path, name, parent, stop, _open)
+        self.names[out["id"]] = (parent, name)
+        return out
+
+    def meta(self, fid, _open=None):
+        return {**super().meta(fid), "trashed": fid in self.trashed}
+
+    def download(self, fid, dest, stop=None, _open=None):
+        assert fid not in self.trashed, "that Drive copy is in the bin"
+        return super().download(fid, dest, stop, _open)
+
+    def untrash(self, fid, _open=None):
+        self.trashed.discard(fid)
+        return {}
+
+
+def test_two_chapters_in_one_folder_both_come_back(tmp_path, monkeypatch):
+    d = BinningDrive()
+    d.install(monkeypatch)
+    pdirs = []
+    for pid in ("s_1", "s_2"):
+        p = tmp_path / pid
+        (p / "crops").mkdir(parents=True)
+        (p / "crops" / "a.png").write_bytes(pid.encode() * 50)
+        wo.offload(str(p), "", "", free_bytes=10 ** 12)          # same (unnamed) folder
+        pdirs.append(p)
+    assert not d.trashed                                          # names differ now
+    for p in pdirs:
+        wo.ensure_local(str(p))
+        assert (p / "crops" / "a.png").read_bytes() == p.name.encode() * 50
+
+
+def test_restore_takes_a_binned_copy_back_out(tmp_path, monkeypatch):
+    d = BinningDrive()
+    d.install(monkeypatch)
+    p = tmp_path / "s_1"
+    (p / "crops").mkdir(parents=True)
+    (p / "crops" / "a.png").write_bytes(b"z" * 10)
+    wo.offload(str(p), "S", "1", free_bytes=10 ** 12)
+    d.trashed.add(wo.record(str(p))["crops"]["id"])               # binned by an old same-named upload
+    assert wo.ensure_local(str(p)) == ["crops"]
+    assert (p / "crops" / "a.png").read_bytes() == b"z" * 10 and not d.trashed
+
+
+def test_drive_place_uses_folder_name_without_project_json(tmp_path):
+    p = tmp_path / "0tqq-a-space-marine-gets-a-status-window_11"
+    p.mkdir()
+    series, chapter = srv._drive_place(str(p))
+    assert chapter == "11" and "Space Marine" in series
