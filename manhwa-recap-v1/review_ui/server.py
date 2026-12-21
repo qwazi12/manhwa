@@ -9722,6 +9722,7 @@ def _enqueue_ingest(url, fresh=False, engine="gemini", variant="", direct=None,
 class HandPrepareIn(BaseModel):
     url: str
     variant: str = ""
+    allow_duplicate: bool = False   # remake a chapter that was made and removed, on purpose (as /api/ingest)
 
 
 _HAND_PREPARING = set()
@@ -9792,7 +9793,7 @@ def api_hand_prepare(body: HandPrepareIn):
     if os.path.exists(os.path.join(pdir, "segments.json")):
         raise HTTPException(409, "this chapter already has a board. Send a new script for it (POST /api/hand/"
                                  f"{pid}) or save a version beside it (\"variant\").")
-    if not variant and not os.path.isdir(pdir):
+    if not variant and not body.allow_duplicate and not os.path.isdir(pdir):
         made = _already_made(url)
         if made:
             raise HTTPException(409, f"ch.{made[1]} of this series is already made — {made[2]}. "

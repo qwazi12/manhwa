@@ -358,3 +358,23 @@ def test_the_brief_builds_in_a_fresh_process():
     r = subprocess.run([sys.executable, "-c", "import hand_made; print(len(hand_made.writing_brief(None, '', '')['contract']))"],
                        cwd=HERE, capture_output=True, text=True, env={**os.environ, "PYTHONPATH": ""})
     assert r.returncode == 0 and int(r.stdout.strip()) > 1000, r.stderr[-400:]
+
+
+def test_a_removed_chapter_is_prepared_again_only_on_purpose(tmp_path, monkeypatch):
+    """Owner, 2026-12-21 ("Unblock make and schedule"): chapters deleted after the
+    Dec 13 takedown had to be made again to fill the gaps in their merges."""
+    sys.modules.pop("server", None)
+    import server
+    import ingest
+    from fastapi import HTTPException
+    monkeypatch.setattr(ingest, "PROJECTS", str(tmp_path))
+    monkeypatch.setattr(server, "_already_made", lambda url: ("s", "7", "made before, then removed (s_7)"))
+    monkeypatch.setattr(server, "_hand_live_job", lambda pid: None)
+    monkeypatch.setattr(server.threading, "Thread",
+                        lambda target, args=(), kwargs=None, daemon=None: SimpleNamespace(start=lambda: None))
+    url = "https://example.com/series/chapter-7"
+    with pytest.raises(HTTPException) as e:
+        server.api_hand_prepare(server.HandPrepareIn(url=url))
+    assert e.value.status_code == 409
+    r = server.api_hand_prepare(server.HandPrepareIn(url=url, allow_duplicate=True))
+    assert r["ok"] and r["state"] == "preparing"
