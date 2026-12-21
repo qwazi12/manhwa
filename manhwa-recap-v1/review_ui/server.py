@@ -13634,8 +13634,18 @@ def queue_back_to_review(body: QueueBackIn):
     pdir = project_dir_for(body.project)
     pid = os.path.basename(pdir.rstrip("/"))
     name = os.path.basename(body.name)
-    if not name.endswith(".mp4") or not os.path.exists(os.path.join(pdir, "exports", name)):
+    if not name.endswith(".mp4"):
         raise HTTPException(404, "video not found")
+    if not os.path.exists(os.path.join(pdir, "exports", name)):
+        # 2026-12-21: an approved video waits in Drive (approved-video archiver); one
+        # sent back for review must be watchable, so its file comes back first
+        if not (_drive.configured() and _drive.verify(pdir, name)):
+            raise HTTPException(404, "video not found")
+        try:
+            _restore_from_drive(pdir, name)
+        except Exception as e:  # noqa
+            raise HTTPException(409, f"the video is in Drive but couldn't be fetched back: {str(e)[:160]}")
+        _ev("drive", f"{_pretty(pid)}: {name} fetched back from Drive for review", "ok")
     rows = [x for x in _pqb.load(_i.PROJECTS)["items"] if (x["project"], x["name"]) == (pid, name)]
     if any(x["status"] == "posting" for x in rows):
         raise HTTPException(409, "it's being posted right now — stop it from the jobs bar first")

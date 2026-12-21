@@ -66,3 +66,28 @@ def test_script_check_still_refuses_unposted_base_with_lost_pieces(tmp_path, mon
     top = _proj(tmp_path, "s_ch1-5", {"kind": "range", "merged_from": [{"project": "s_ch1-4"}, {"project": "s_5"}]})
     _text, missing = pc.script_text(str(top))
     assert missing == ["s_ch1-3"]
+
+
+def test_back_to_review_fetches_an_archived_video_from_drive(tmp_path, monkeypatch):
+    import ingest
+    import server as srv
+    from fastapi.testclient import TestClient
+    monkeypatch.setattr(ingest, "PROJECTS", str(tmp_path))
+    monkeypatch.setattr(srv, "_ev", lambda *a, **k: None)
+    d = _proj(tmp_path, "s_ch1-6", {"kind": "range", "chapters_start": 1, "chapters_end": 6})
+    (d / "exports").mkdir()
+    (d / "reviews.json").write_text(json.dumps({"v.mp4": {"status": "approved"}}))
+    monkeypatch.setattr(srv._drive, "configured", lambda: True)
+    monkeypatch.setattr(srv._drive, "verify", lambda pdir, name: name == "v.mp4")
+
+    def fetch(pdir, name):
+        p = os.path.join(pdir, "exports", name)
+        open(p, "wb").write(b"video")
+        return p
+    monkeypatch.setattr(srv, "_restore_from_drive", fetch)
+    c = TestClient(srv.app)
+    r = c.post("/api/studio/queue/back", json={"project": "s_ch1-6", "name": "v.mp4"})
+    assert r.status_code == 200, r.text
+    assert (d / "exports" / "v.mp4").read_bytes() == b"video"
+    assert json.loads((d / "reviews.json").read_text())["v.mp4"]["status"] == "review_pending"
+    assert c.post("/api/studio/queue/back", json={"project": "s_ch1-6", "name": "nope.mp4"}).status_code == 404
