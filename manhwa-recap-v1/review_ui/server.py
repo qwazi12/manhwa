@@ -14277,9 +14277,21 @@ def home_view():
     # appears under Needs you, whatever its board status says.
     q = _pq.sync(_i.PROJECTS, _pub_status)
     on_schedule = {x.get("project") for x in q["items"] if x.get("status") in ("queued", "posting")}
+    # Owner, 2026-12-21: chapters of a series blocked on every channel (channel registry
+    # blocked_series, the 2026-12-13 takedown) can't post anywhere: not Needs you work.
+    import channels as _chb
+    try:
+        _reg = _channel_registry()
+    except Exception:  # noqa — a broken registry hides nothing
+        _reg = {}
+    hidden_blocked = 0
     for r in rows:
         k = r["status"]["key"]
         if r["id"] in on_schedule:
+            continue
+        if k in ("to_review", "video_ready", "failed", "waiting") and _reg and not _reg.get("implicit") \
+                and _chb.blocked(_reg, _series_ids_of(project_dir_for(r["id"]))):
+            hidden_blocked += 1
             continue
         if k in ("to_review", "video_ready", "failed", "waiting"):
             need.append({"kind": k, "id": r["id"], "title": r["title"], "status": r["status"],
@@ -14325,7 +14337,7 @@ def home_view():
         _prio = []
     # every chapter that needs you, so Home matches Library (owner, 2026-10-06:
     # the old 20-card cap hid 5 of 25)
-    return {"counts": counts, "need": need[:200], "make_next": len(_prio),
+    return {"counts": counts, "need": need[:200], "hidden_blocked": hidden_blocked, "make_next": len(_prio),
             "queue": {"scheduled": sum(1 for x in q["items"] if x["status"] == "queued"),
                       "next_post": _pq.next_slot(sched, time.time()) if sched.get("enabled") else None,
                       "schedule_on": bool(sched.get("enabled"))},

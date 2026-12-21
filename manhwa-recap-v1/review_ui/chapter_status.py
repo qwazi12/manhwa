@@ -107,6 +107,20 @@ def board_newer(pdir):
         return False
 
 
+def _drive_video(pdir):
+    """The video file drive.json says Drive holds for this chapter (with a file id), or None."""
+    try:
+        with open(os.path.join(pdir, "drive.json"), encoding="utf-8") as fh:
+            rec = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    if not isinstance(rec, dict):
+        return None
+    vid = (rec.get("files") or {}).get("video") or {}
+    name = rec.get("video")
+    return name if isinstance(name, str) and name.endswith(".mp4") and vid.get("id") else None
+
+
 def _latest_export(pdir):
     d = os.path.join(pdir, "exports")
     try:
@@ -162,9 +176,16 @@ def gather(pdir, ingest_rec=None, rendering=False, queue_rows=None, review_state
     server's review_state / load_publishes helpers)."""
     name = _latest_export(pdir)
     seg_path = os.path.join(pdir, "segments.json")
+    # 2026-12-21: a video kept only in Drive (approved-video archiver, export
+    # clean-up) is still this chapter's video — it is fetched back when needed.
+    # Without this, merged videos showed "no board was built" and rendered
+    # chapters "Check the board".
+    drive_name = None if name else _drive_video(pdir)
     f = {"has_board": os.path.exists(seg_path), "board_newer": board_newer(pdir),
-         "has_video": bool(name), "video": name, "rendering": rendering,
+         "has_video": bool(name or drive_name), "video": name or drive_name, "rendering": rendering,
          "archived": bool(archived)}
+    if drive_name:
+        f["in_drive"] = True
     if name and review_state:
         try:
             _rv = review_state(pdir, name) or {}
@@ -203,9 +224,9 @@ def gather(pdir, ingest_rec=None, rendering=False, queue_rows=None, review_state
             f["scheduled"] = True
         elif row.get("status") == "failed" and (not name or row.get("name") == name):
             f["post_error"] = (row.get("error") or "the post was refused")[:200]
-    if name and review_state:
+    if (name or drive_name) and review_state:
         try:
-            rv = review_state(pdir, name)
+            rv = review_state(pdir, name or drive_name)
             f["approved_video"] = rv.get("status") == "approved"
             f["superseded"] = bool(rv.get("superseded"))
         except Exception:

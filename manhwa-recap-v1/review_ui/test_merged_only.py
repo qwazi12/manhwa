@@ -91,3 +91,30 @@ def test_back_to_review_fetches_an_archived_video_from_drive(tmp_path, monkeypat
     assert (d / "exports" / "v.mp4").read_bytes() == b"video"
     assert json.loads((d / "reviews.json").read_text())["v.mp4"]["status"] == "review_pending"
     assert c.post("/api/studio/queue/back", json={"project": "s_ch1-6", "name": "nope.mp4"}).status_code == 404
+
+
+def test_status_counts_a_drive_only_video(tmp_path):
+    import chapter_status as cs
+    d = _proj(tmp_path, "s_ch1-6", {"kind": "range"})
+    (d / "drive.json").write_text(json.dumps({"video": "v.mp4", "files": {"video": {"id": "F1"}}}))
+    f = cs.gather(str(d), review_state=lambda p, n: {"status": "review_pending"})
+    assert f["has_video"] and f["in_drive"] and f["video"] == "v.mp4"
+    assert cs.decide(f)["key"] == "video_ready"
+    c = _proj(tmp_path, "s_2", {"chapter": "2"})
+    (c / "segments.json").write_text("[]")
+    assert cs.decide(cs.gather(str(c)))["key"] == "to_review"        # no video anywhere: board check
+
+
+def test_home_hides_blocked_series(tmp_path, monkeypatch):
+    import ingest
+    import server as srv
+    monkeypatch.setattr(ingest, "PROJECTS", str(tmp_path))
+    for pid in ("blk_1", "ok_1"):
+        p = _proj(tmp_path, pid, {"chapter": "1", "series_id": pid[:-2]})
+        (p / "segments.json").write_text("[]")
+    monkeypatch.setattr(srv, "_channel_registry",
+                        lambda: {"implicit": False, "channels": [], "blocked_series": ["blk"]})
+    monkeypatch.setattr(srv, "_series_ids_of", lambda pdir: {os.path.basename(pdir)[:-2]})
+    out = srv.home_view()
+    ids = [x["id"] for x in out["need"] if x.get("id")]
+    assert "ok_1" in ids and "blk_1" not in ids and out["hidden_blocked"] == 1
