@@ -12712,7 +12712,7 @@ def _local_post_blockers(project, name):
     except HTTPException:
         return ["the chapter folder is gone"]
     out = []
-    if not _export_stat(pdir, name):
+    if not _export_stat(pdir, name) and not _queued_in_drive(pdir, name):
         return ["the video file no longer exists"]
     rv = review_state(pdir, name)
     if rv["status"] != "approved":
@@ -12873,6 +12873,15 @@ MERGED_KEEP_HOURS = float(os.environ.get("MERGED_KEEP_HOURS", "1"))   # 6 until 
 
 
 APPROVED_ARCHIVE_MIN = float(os.environ.get("APPROVED_ARCHIVE_MIN", "30"))
+
+
+def _queued_in_drive(pdir, name):
+    """True when Drive holds this video (an approved one waiting to post is
+    kept there, owner 2026-12-04; _restore_for_post fetches it at its slot).
+    Owner, 2026-12-21: Ready to post showed those as "the video file is gone"
+    with no title or channel."""
+    import chapter_status as _chst
+    return bool(name) and _chst._drive_video(pdir) == os.path.basename(name)
 
 
 def _restore_for_post(project, name):
@@ -15403,6 +15412,37 @@ def api_sheet_gate_sync(body: SheetSyncIn):
     return {"gate_on": _sg.enabled(_i.PROJECTS), **_sheet_sync(apply=body.apply, rows=rows)}
 
 
+def _studio_drive_row(project, name):
+    """A queued video kept in Drive until its slot: its card from the saved
+    title, channels and thumbnail (no local file to list). None if Drive
+    doesn't hold it."""
+    import thumbnail as _tb
+    try:
+        pdir = project_dir_for(project)
+    except HTTPException:
+        return None
+    if not _queued_in_drive(pdir, name):
+        return None
+    md = {**publish_defaults(pdir), **(load_publish(pdir).get(name) or {})}
+    lab = _project_label(pdir)
+    try:
+        has_thumb = bool(_tb.path_for(pdir, name))
+    except Exception:
+        has_thumb = False
+    try:
+        rs = review_state(pdir, name)
+    except Exception:
+        rs = {"status": None, "superseded": False}
+    return {"project": project, "name": name, "series": lab["series"], "chapter": lab["chapter"],
+            "label": lab["title"], "duration": None, "created": None, "mtime": None,
+            "expires_in_days": None, "url": None, "review_url": f"/review?project={project}&name={name}",
+            "review_status": rs.get("status"), "superseded": rs.get("superseded"),
+            "title": md.get("title"), "privacy": md.get("privacy") or "private",
+            "targets": md.get("targets") or [],
+            "thumb": f"/thumbnail?project={project}&name={name}" if has_thumb else None,
+            "last_error": None, "in_drive": True}
+
+
 @app.get("/api/studio")
 def studio_overview():
     """Every export sorted into the studio's lanes: waiting for review, ready to
@@ -15467,7 +15507,7 @@ def studio_overview():
         plan = {}
     for x in q["items"]:
         if x["status"] in _pq.ACTIVE or (x["status"] == "failed" and time.time() - x["updated_at"] < 7 * 86400):
-            r = dict(by_key.get((x["project"], x["name"])) or
+            r = dict(by_key.get((x["project"], x["name"])) or _studio_drive_row(x["project"], x["name"]) or
                      {"project": x["project"], "name": x["name"], "label": x["name"], "missing": True})
             r.update(qid=x["id"], qstatus=x["status"], qerror=x.get("error"), added_at=x.get("added_at", 0),
                      planned=plan.get(x["id"]), blocked=blocked.get(x["id"]))

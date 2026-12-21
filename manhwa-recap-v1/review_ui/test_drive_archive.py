@@ -165,3 +165,24 @@ def test_unmerge_fetches_a_piece_back_from_drive(tmp_path, monkeypatch):
             break
         time.sleep(0.02)
     assert got == [("s_5", "v.mp4")]
+
+
+def _in_drive(proj):
+    (proj / "exports" / "v.mp4").unlink()
+    (proj / "drive.json").write_text(json.dumps({"video": "v.mp4", "files": {"video": {"id": "f1"}}}))
+
+
+def test_queued_video_in_drive_is_not_gone(proj):
+    """Owner 2026-12-21: approved videos kept in Drive showed 'the video file is gone' in Ready to post."""
+    _in_drive(proj)
+    assert "the video file no longer exists" not in srv._local_post_blockers("s_5", "v.mp4")
+    assert srv._local_post_blockers("s_5", "other.mp4") == ["the video file no longer exists"]
+
+
+def test_queued_video_in_drive_has_its_card(proj):
+    _in_drive(proj)
+    (proj / srv.PUBLISH_NAME).write_text(json.dumps({"v.mp4": {"title": "[1-2] T | S", "targets": ["recap:youtube"]}}))
+    r = srv._studio_drive_row("s_5", "v.mp4")
+    assert r["in_drive"] and r["title"] == "[1-2] T | S" and r["targets"] == ["recap:youtube"]
+    (proj / "drive.json").unlink()
+    assert srv._studio_drive_row("s_5", "v.mp4") is None
