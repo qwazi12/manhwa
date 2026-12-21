@@ -118,7 +118,9 @@ def _drive_video(pdir):
         return None
     vid = (rec.get("files") or {}).get("video") or {}
     name = rec.get("video")
-    return name if isinstance(name, str) and name.endswith(".mp4") and vid.get("id") else None
+    if not (isinstance(name, str) and name.endswith(".mp4")) or ".part" in name:   # a half-written build
+        return None
+    return name if vid.get("id") else None
 
 
 def _latest_export(pdir):

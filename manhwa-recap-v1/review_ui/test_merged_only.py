@@ -100,6 +100,8 @@ def test_status_counts_a_drive_only_video(tmp_path):
     f = cs.gather(str(d), review_state=lambda p, n: {"status": "review_pending"})
     assert f["has_video"] and f["in_drive"] and f["video"] == "v.mp4"
     assert cs.decide(f)["key"] == "video_ready"
+    (d / "drive.json").write_text(json.dumps({"video": "v.mp4.part.mp4", "files": {"video": {"id": "F2"}}}))
+    assert not cs.gather(str(d))["has_video"]                       # a half-written build is no video
     c = _proj(tmp_path, "s_2", {"chapter": "2"})
     (c / "segments.json").write_text("[]")
     assert cs.decide(cs.gather(str(c)))["key"] == "to_review"        # no video anywhere: board check
