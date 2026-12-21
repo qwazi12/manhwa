@@ -83,6 +83,11 @@ def script_text(pdir, _depth=0):
             if not pid or "/" in pid or ".." in pid:
                 continue
             t, sub_missing = script_text(os.path.join(root, pid), _depth + 1)
+            if sub_missing and _posted(os.path.join(root, pid)):
+                # 2026-12-21: a merged video already on YouTube whose older pieces the
+                # storage clean-up removed (DK 88-91, FV 369). It was posted as it is;
+                # the check reads the chapters this video adds.
+                sub_missing = []
             missing.extend(sub_missing)
             if t:
                 parts.append(t)
@@ -90,6 +95,15 @@ def script_text(pdir, _depth=0):
                 missing.append(pid)
         return "\n\n".join(parts), missing
     return _beats_text(pdir), []
+
+
+def _posted(pdir):
+    """True when this video is on YouTube (publishes.json has a published result)."""
+    d = _read_json(os.path.join(pdir, "publishes.json"))
+    if not isinstance(d, dict):
+        return False
+    return any(isinstance(v, dict) and any((r or {}).get("status") == "published" for r in v.get("results") or [])
+               for v in d.values())
 
 
 def chapters_label(pdir):

@@ -1190,6 +1190,26 @@ def api_review(project: str = "", name: str = ""):
             "qc": _qc_bundle(pdir, name), "media_qa": _mqa.status(pdir, name)}
 
 
+def singles_may_post():
+    """Owner, 2026-12-21: "All videos have to be merged before it ever goes to ready to
+    post." SINGLES_TO_POST=1 on Railway is the undo (single chapters may be approved again)."""
+    return os.environ.get("SINGLES_TO_POST", "").strip().lower() in ("1", "true", "yes", "on")
+
+
+def _single_never_posts(pdir):
+    """Why a single chapter may not be approved or queued, or None for a merged video."""
+    if singles_may_post():
+        return None
+    try:
+        meta = _read_json(os.path.join(pdir, "project.json")) or {}
+    except Exception:  # noqa
+        meta = {}
+    if meta.get("kind") == "range":
+        return None
+    return (f"{_pretty(os.path.basename(pdir.rstrip('/')))} is a single chapter: only merged videos go to "
+            "Ready to post — it joins the series' next merged video")
+
+
 def _single_should_merge(pdir):
     """Why this single chapter should not be approved to post on its own, or None.
     Owner, 2026-11-08: Stellar 136 was approved as a single right after the
@@ -1268,6 +1288,10 @@ def api_review_save(body: ReviewIn):
     import qa_project_policy as policy
     if status == "approved" and policy.restricted(pdir):
         raise HTTPException(403, policy.REASON)
+    if status == "approved":
+        why = _single_never_posts(pdir)
+        if why:
+            raise HTTPException(409, why)
     if status == "approved" and not body.allow_single:
         why = _single_should_merge(pdir)
         if why:
@@ -15187,6 +15211,7 @@ def _auto_approve_pass(apply=True, now=None):
         except Exception:  # noqa — an unreadable project is never approved
             continue
         cands.append({"project": pid, "name": p["name"], "sid": sid, "start": a_, "end": e_,
+                      "range": meta.get("kind") == "range", "singles_ok": singles_may_post(),
                       "mtime": p.get("mtime"), "status_key": (r.get("status") or {}).get("key"),
                       "review_status": p.get("review_status"), "paused": bool(sid and sid in paused)})
     try:

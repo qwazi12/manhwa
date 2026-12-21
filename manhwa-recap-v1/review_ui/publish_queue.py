@@ -73,6 +73,18 @@ def series_chapter(project):
     return (m.group(1), float(m.group(2))) if m else (None, None)
 
 
+def _is_single(root, project):
+    """True for a single-chapter project while single chapters may not post."""
+    if os.environ.get("SINGLES_TO_POST", "").strip().lower() in ("1", "true", "yes", "on"):
+        return False
+    try:
+        with open(os.path.join(root, project, "project.json"), encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, ValueError):
+        return False          # unreadable: the approval step already refused it if it was a single
+    return isinstance(meta, dict) and meta.get("kind") != "range"
+
+
 def add(root, entries):
     """Queue exports. Idempotent: one already queued, posting or posted is skipped.
     Returns (added, skipped) lists of {project, name}."""
@@ -83,6 +95,11 @@ def add(root, entries):
             import qa_project_policy as policy
             if policy.restricted(os.path.join(root, e["project"])):
                 skipped.append({"project": e["project"], "name": e["name"], "reason": policy.REASON})
+                continue
+            if _is_single(root, e["project"]):
+                # owner, 2026-12-21: only merged videos go to Ready to post (SINGLES_TO_POST=1 undoes)
+                skipped.append({"project": e["project"], "name": e["name"],
+                                "reason": "a single chapter: only merged videos go to Ready to post"})
                 continue
             key = (e["project"], e["name"])
             if any((x["project"], x["name"]) == key and x["status"] in ACTIVE + ("posted",)

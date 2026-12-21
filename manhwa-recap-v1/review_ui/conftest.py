@@ -22,6 +22,9 @@ os.environ.setdefault("POST_SCRIPT_CHECK_OFF", "1")
 # turns them on.
 os.environ.setdefault("AUTO_FIRST_MERGE_MIN", "0")
 os.environ.setdefault("AUTO_RELEASE", "0")
+# Owner, 2026-12-21: only merged videos go to Ready to post. The older suites approve and
+# queue single chapters on purpose; test_merged_only.py pins the new rule.
+os.environ.setdefault("SINGLES_TO_POST", "1")
 
 
 def pytest_ignore_collect(collection_path, config):

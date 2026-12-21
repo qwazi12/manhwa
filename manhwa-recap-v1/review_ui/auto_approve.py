@@ -15,6 +15,8 @@ before one of its chapters changed), and the checks before upload still decide
 whether each queued video may post.
 """
 
+import os
+
 READY = ("video_ready", "scheduled")   # scheduled = approved but its queue row is missing
 
 
@@ -41,6 +43,13 @@ def pick(cands, limit=10):
     for c in ready:
         if c.get("paused"):
             skipped[c["project"]] = "series paused by you"
+            continue
+        singles_ok = c.get("singles_ok")
+        if singles_ok is None:
+            singles_ok = os.environ.get("SINGLES_TO_POST", "").strip().lower() in ("1", "true", "yes", "on")
+        if not c.get("range") and not singles_ok:
+            # owner, 2026-12-21: only merged videos go to Ready to post
+            skipped[c["project"]] = "a single chapter waits to join a merged video"
             continue
         keep.append(c)
     out = []
