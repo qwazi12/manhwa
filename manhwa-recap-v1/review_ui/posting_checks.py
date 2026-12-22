@@ -29,6 +29,11 @@ import threading
 import time
 
 MODEL = os.environ.get("POST_CHECK_MODEL", "claude-haiku-5-5")
+# 2026-12-22: on a very long merge (Fated Villain 361-377: ~245k chars of narration + panel
+# text) the small model called chapter 377's own events "beyond chapters 361-377"; the larger
+# one read it right ($0.37). Only inputs past LONG_CHARS use it.
+MODEL_LONG = os.environ.get("POST_CHECK_MODEL_LONG", "claude-sonnet-5-5")
+LONG_CHARS = int(os.environ.get("POST_CHECK_LONG_CHARS", "150000"))
 NAME = "_post_checks.json"
 MAX_SCRIPT_CHARS = 150_000
 MAX_SOURCE_CHARS = 120_000
@@ -226,7 +231,6 @@ def parse_reply(text):
 
 def script_review(pdir, name, md, model=None, _ask=None):
     """-> {"ok", "problems", "cached", "cost_usd"}. Raises PostCheckError when it can't run."""
-    model = model or MODEL
     script, missing = script_text(pdir)
     if missing:
         raise PostCheckError("script check can't run: the narration of " + ", ".join(missing)
@@ -236,6 +240,7 @@ def script_review(pdir, name, md, model=None, _ask=None):
     script = script[:MAX_SCRIPT_CHARS]
     title, desc = md.get("title") or "", md.get("description") or ""
     source = source_text(pdir)[:MAX_SOURCE_CHARS]
+    model = model or (MODEL_LONG if len(script) + len(source) > LONG_CHARS else MODEL)
     key = _key(model, script, title, desc, source)
     rec = load(pdir).get(name) or {}
     if rec.get("key") == key:

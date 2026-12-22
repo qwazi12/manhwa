@@ -151,6 +151,15 @@ def test_the_check_reads_the_chapters_own_text(tmp_path):
     assert "NOT a spoiler" in pc.SYSTEM
 
 
+def test_a_very_long_video_is_read_by_the_larger_model(tmp_path, monkeypatch):
+    monkeypatch.setattr(pc, "LONG_CHARS", 20)
+    models = []
+    ask = lambda *a: (models.append(a[4]) or {"ok": True, "problems": []}, 0)
+    pc.script_review(str(_chapter(tmp_path, "s_7", ["short"])), "v.mp4", {}, _ask=ask)
+    pc.script_review(str(_chapter(tmp_path, "s_8", ["a much longer narration line"])), "v.mp4", {}, _ask=ask)
+    assert models == [pc.MODEL, pc.MODEL_LONG]
+
+
 def test_an_unreadable_answer_is_never_a_pass():
     with pytest.raises(pc.PostCheckError) as e:
         pc.parse_reply("Looks fine to me!")
