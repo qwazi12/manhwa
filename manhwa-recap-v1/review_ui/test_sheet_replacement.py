@@ -81,7 +81,7 @@ def test_script_read_passes_and_is_paid_once(tmp_path):
     p = _chapter(tmp_path, "s_5", ["He drew his sword.", "The gate fell."])
     calls = []
 
-    def ask(script, chapters, title, desc, model):
+    def ask(script, chapters, title, desc, model, source=""):
         calls.append((script, chapters))
         return {"ok": True, "problems": []}, 0.001
 
@@ -132,6 +132,23 @@ def test_cumulative_merge_reads_the_posted_merge_it_extends(tmp_path):
     assert pc.script_text(str(top)) == ("line 1\n\nline 2\n\nline 3", [])
     rng("s_ch1-4", 1, 4, ["s_ch1-3", "s_4"])
     assert pc.script_text(str(tmp_path / "s_ch1-4"))[1] == ["s_4"]
+
+
+def test_the_check_reads_the_chapters_own_text(tmp_path):
+    """2026-12-22: a caption saying 'which later sparked a battle' is the chapter, not a
+    spoiler: the check is given the panel text of every covered chapter (credits left out)."""
+    for n, ocr in ((1, "WHICH LATER SPARKED A BATTLE"), (2, "THE HEAVENLY COURT!")):
+        p = _chapter(tmp_path, f"s_{n}", [f"line {n}"])
+        (p / "descriptions.json").write_text(json.dumps(
+            [{"ocr_text": "SCAN SITE", "role": "credits"}, {"ocr_text": ocr}]))
+    m = tmp_path / "s_ch1-2"
+    m.mkdir()
+    (m / "project.json").write_text(json.dumps({"kind": "range", "chapters_start": 1, "chapters_end": 2,
+                                                "merged_from": [{"project": "s_1"}, {"project": "s_2"}]}))
+    seen = []
+    pc.script_review(str(m), "v.mp4", {}, _ask=lambda *a: (seen.append(a[5]) or {"ok": True, "problems": []}, 0))
+    assert seen == ["WHICH LATER SPARKED A BATTLE\n\nTHE HEAVENLY COURT!"]
+    assert "NOT a spoiler" in pc.SYSTEM
 
 
 def test_an_unreadable_answer_is_never_a_pass():

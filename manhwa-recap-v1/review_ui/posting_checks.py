@@ -31,6 +31,7 @@ import time
 MODEL = os.environ.get("POST_CHECK_MODEL", "claude-haiku-5-5")
 NAME = "_post_checks.json"
 MAX_SCRIPT_CHARS = 150_000
+MAX_SOURCE_CHARS = 120_000
 _lock = threading.Lock()
 
 
@@ -97,6 +98,31 @@ def script_text(pdir, _depth=0):
     return _beats_text(pdir), []
 
 
+def _ocr_text(pdir):
+    descs = _read_json(os.path.join(pdir, "descriptions.json"))
+    out = []
+    for d in descs if isinstance(descs, list) else []:
+        t = (d.get("ocr_text") or "").strip() if isinstance(d, dict) else ""
+        if t and d.get("role") != "credits":
+            out.append(t)
+    return " ".join(out)
+
+
+def source_text(pdir, _depth=0):
+    """The comic's own words (panel text) in the chapters this video covers, read the same
+    way as script_text. 2026-12-22: without it the check called a hero's foreknowledge or a
+    "later..." caption a spoiler (Blinker 98-106, Simulated Path 99-104, Fated Villain
+    361-377 were refused for lines their own panels say). Missing pieces are skipped."""
+    meta = _read_json(os.path.join(pdir, "project.json")) or {}
+    if meta.get("kind") == "range" and meta.get("merged_from") and _depth < 8:
+        root = os.path.dirname(pdir.rstrip("/"))
+        parts = [source_text(os.path.join(root, pc.get("project") or ""), _depth + 1)
+                 for pc in meta["merged_from"]
+                 if isinstance(pc, dict) and pc.get("project") and "/" not in pc["project"] and ".." not in pc["project"]]
+        return "\n\n".join(t for t in parts if t)
+    return _ocr_text(pdir)
+
+
 def _posted(pdir):
     """True when this video is on YouTube (publishes.json has a published result)."""
     d = _read_json(os.path.join(pdir, "publishes.json"))
@@ -134,9 +160,9 @@ def _save(pdir, name, rec):
         os.replace(tmp, _path(pdir))
 
 
-def _key(model, script, title, description):
+def _key(model, script, title, description, source=""):
     h = hashlib.sha256()
-    for part in (model, script, title, description):
+    for part in (model, script, title, description) + ((source,) if source else ()):
         h.update((part or "").encode("utf-8"))
         h.update(b"\x00")
     return h.hexdigest()
@@ -155,13 +181,17 @@ SYSTEM = (
     "passage or long speeches are reproduced.\n"
     "- spoiler: the script tells events that happen AFTER the chapters it covers (later arcs, "
     "how the series ends, 'later he will...'), or the title or description gives away the "
-    "covered chapters' ending or biggest twist outright.\n"
+    "covered chapters' ending or biggest twist outright. Anything the covered chapters' own "
+    "text already says is part of those chapters and NOT a spoiler: a regressor's or game "
+    "player's knowledge of the future, a memory, a caption such as 'which later sparked...', "
+    "or an epilogue those chapters show. When chapter text is given, check a suspected "
+    "spoiler against it first.\n"
     "Answer with JSON only: {\"ok\": true|false, \"problems\": [{\"kind\": \"copied_text\"|"
     "\"spoiler\", \"detail\": \"one sentence\", \"quote\": \"the words, under 20\"}]}. "
     "ok is true exactly when problems is empty.")
 
 
-def _ask_claude(script, chapters, title, description, model):
+def _ask_claude(script, chapters, title, description, model, source=""):
     import validator as _v
     try:
         client = _v._client()
@@ -169,6 +199,8 @@ def _ask_claude(script, chapters, title, description, model):
         raise PostCheckError(f"{TRANSIENT} {e}") from e
     user = (f"Covers: {chapters}\nTitle: {title}\nDescription:\n{description}\n\n"
             f"Narration script:\n{script}")
+    if source:
+        user += f"\n\nChapter text (the comic's own words, panel by panel):\n{source}"
     try:
         resp, _meter, cost = _v._call_claude(client, model=model, max_tokens=1500, system=SYSTEM,
                                              messages=[{"role": "user", "content": user}])
@@ -203,11 +235,12 @@ def script_review(pdir, name, md, model=None, _ask=None):
         raise PostCheckError("script check can't run: no narration found for this video")
     script = script[:MAX_SCRIPT_CHARS]
     title, desc = md.get("title") or "", md.get("description") or ""
-    key = _key(model, script, title, desc)
+    source = source_text(pdir)[:MAX_SOURCE_CHARS]
+    key = _key(model, script, title, desc, source)
     rec = load(pdir).get(name) or {}
     if rec.get("key") == key:
         return {**{k: rec[k] for k in ("ok", "problems")}, "cached": True, "cost_usd": 0.0}
-    res, cost = (_ask or _ask_claude)(script, chapters_label(pdir), title, desc, model)
+    res, cost = (_ask or _ask_claude)(script, chapters_label(pdir), title, desc, model, source)
     _save(pdir, name, {"key": key, "model": model, "at": time.time(), "ok": res["ok"],
                        "problems": res["problems"], "cost_usd": cost})
     return {**res, "cached": False, "cost_usd": cost}
