@@ -114,6 +114,17 @@ def test_timestamps_replace_old_block_in_posted_style():
     assert out.startswith("Hook line.\n\n📖 Series: S")
 
 
+def test_timestamps_are_listed_once_when_the_build_wrote_a_plain_list():
+    """2026-12-23: Blinker 98-106 had '0:00 Chapter 98' lines and the Timestamps block."""
+    desc = ("Full recap of S chapters 98 to 106.\n\n0:00 Chapter 98\n6:33 Chapter 99\n1:02:05 Chapter 100\n\n"
+            "📖 Series: S\nChapters: 106\n\n❤️ Support")
+    out = aa.with_timestamps(desc, [(98, 0.0), (99, 393), (100, 3725)])
+    assert "0:00 Chapter 98" not in out and "6:33 Chapter 99" not in out
+    assert out.count("Chapter 99") == 1 and "Chapters: 106" in out
+    assert out.startswith("Full recap of S chapters 98 to 106.\n\n📖 Series: S")
+    assert "⏱️ Timestamps:\n• 0:00 - Chapter 98\n• 6:33 - Chapter 99\n• 1:02:05 - Chapter 100\n\n❤️ Support" in out
+
+
 # ---- cumulative mode (owner brief 2026-11-13; the 2026-11-04 rule restored)
 
 def _cp(a, b, pid=None):

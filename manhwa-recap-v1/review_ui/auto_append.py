@@ -306,8 +306,11 @@ def _clock(s):
 
 def with_timestamps(desc, marks):
     """The posted style ("⏱️ Timestamps:" + "• 0:00 - Chapter N"), above the
-    Ko-fi line; any older Timestamps block is replaced, never doubled."""
+    Ko-fi line; any older Timestamps block is replaced, never doubled. A plain
+    chapter list from the build ("0:00 Chapter 98" lines) is removed too, so the
+    description lists the chapter times once (2026-12-23: Blinker 98-106 had both)."""
     d = re.sub(r"\n*(?:⏱️ )?Timestamps:\n(?:[^\n]+(?:\n|\Z))*", "\n", desc or "")
+    d = re.sub(r"(?m)^\d{1,2}:\d{2}(?::\d{2})?[ \t]+Chapters?[ \t]+[\d.]+(?:[ \t]*-[ \t]*[\d.]+)?[ \t]*(?:\n|\Z)", "", d)
     d = re.sub(r"\n{3,}", "\n\n", d).strip()
     if not marks:
         return d
