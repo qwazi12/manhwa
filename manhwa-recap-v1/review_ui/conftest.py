@@ -25,6 +25,10 @@ os.environ.setdefault("AUTO_RELEASE", "0")
 # Owner, 2026-12-21: only merged videos go to Ready to post. The older suites approve and
 # queue single chapters on purpose; test_merged_only.py pins the new rule.
 os.environ.setdefault("SINGLES_TO_POST", "1")
+# Owner, 2026-12-23: uploads start after Upload-Post's shared YouTube limit resets
+# (midnight Pacific). The older schedule suites pin the plain upload lead;
+# test_upload_window.py turns the reset window on.
+os.environ.setdefault("UPLOAD_FROM_RESET", "0")
 
 
 def pytest_ignore_collect(collection_path, config):

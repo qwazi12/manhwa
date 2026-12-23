@@ -236,9 +236,26 @@ def sync(root, publish_status):
             except Exception:
                 continue
             st = rec.get("status")
+            err = rec.get("error") or "; ".join(
+                r.get("error") or "" for r in rec.get("results") or [] if r.get("error"))
+            if (st == "failed" and it["status"] in ("posting", "failed") and is_quota_error(err or it.get("error"))
+                    and int(it.get("quota_retries") or 0) < QUOTA_RETRIES
+                    and not any(r.get("status") == "published" for r in rec.get("results") or [])):
+                # Upload-Post's shared YouTube allowance was used up: not the video's fault.
+                # Back in line for the next free slot after the reset; nothing goes to
+                # YouTube before then.
+                now = time.time()
+                it.update(status="queued", error=None, job=None, updated_at=now,
+                          quota_retries=int(it.get("quota_retries") or 0) + 1,
+                          last_error=str(err or it.get("error") or "")[:300], quota_at=now)
+                d["youtube_hold_until"] = max(float(d.get("youtube_hold_until") or 0),
+                                              next_quota_reset(rec.get("ended_at") or now))
+                changed = True
+                continue
             if it["status"] != "posting" and st != "published":
                 continue            # only a confirmed post settles a waiting row
             if st == "published":
+                it.pop("quota_retries", None)
                 it.update(status="posted", posted_at=rec.get("ended_at") or time.time(),
                           urls=[r.get("url") for r in rec.get("results") or [] if r.get("url")])
             elif st in ("failed", "cancelled", "partial"):
@@ -291,6 +308,76 @@ def _leads(sched):
     return lead * 60, min(int((sched or {}).get("upload_min_lead_min") or UPLOAD_MIN_LEAD_MIN), lead) * 60
 
 
+# Owner, 2026-12-23 ("post consistently to both accounts"): every YouTube upload goes
+# through Upload-Post's own Google project, whose daily YouTube upload allowance is
+# shared by all Upload-Post customers. It resets at midnight Pacific and on Dec 22 was
+# used up by about 11:40 AM ET, so the 3 PM and 10 PM uploads (4 hours ahead) failed
+# and a late retry went public at once, hours off its slot. So:
+#   * each slot may upload from the reset of the day it goes live (3 AM ET), not only
+#     `upload_lead_min` ahead: the whole day uploads in the morning, each video private
+#     with YouTube's publish time at its own HH:00 (switch off: schedule
+#     upload_from_reset false, or UPLOAD_FROM_RESET=0);
+#   * an upload refused for that limit goes back in line (not to Errors) and nothing is
+#     sent to YouTube again until the next reset, so no slot is spent on a sure failure.
+QUOTA_TZ = "America/Los_Angeles"
+QUOTA_GRACE_S = 5 * 60          # start a few minutes after midnight Pacific
+QUOTA_RETRIES = 3               # after this many refusals in a row the video goes to Errors
+QUOTA_MARKS = ("youtube_project_daily_upload_limit", "daily upload limit")
+
+
+def quota_reset_before(at):
+    """Epoch of the last reset (midnight Pacific) of Upload-Post's shared YouTube upload
+    allowance at or before `at`, plus a few minutes' grace."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    loc = datetime.fromtimestamp(at, ZoneInfo(QUOTA_TZ))
+    return loc.replace(hour=0, minute=0, second=0, microsecond=0).timestamp() + QUOTA_GRACE_S
+
+
+def next_quota_reset(now):
+    """Epoch of the next reset after `now` (with the same grace)."""
+    from datetime import datetime, timedelta
+    from zoneinfo import ZoneInfo
+    loc = datetime.fromtimestamp(now, ZoneInfo(QUOTA_TZ))
+    nxt = (loc + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    # build midnight from the calendar date so a DST change can't move it to 23:00/01:00
+    nxt = datetime(nxt.year, nxt.month, nxt.day, tzinfo=ZoneInfo(QUOTA_TZ))
+    return nxt.timestamp() + QUOTA_GRACE_S
+
+
+def is_quota_error(text):
+    t = str(text or "").lower()
+    return any(m in t for m in QUOTA_MARKS)
+
+
+def _from_reset(sched):
+    if os.environ.get("UPLOAD_FROM_RESET", "1").strip() == "0":
+        return False
+    return (sched or {}).get("upload_from_reset", True) is not False
+
+
+def upload_opens(sched, at):
+    """When the upload for a slot that goes live at `at` may start."""
+    lead, _min_lead = _leads(sched)
+    opens = at - lead
+    if _from_reset(sched):
+        opens = min(opens, quota_reset_before(at))
+    return opens
+
+
+def youtube_hold(d, now):
+    """Epoch until which nothing is sent to YouTube (the shared allowance is used up), or 0."""
+    try:
+        h = float((d or {}).get("youtube_hold_until") or 0)
+    except (TypeError, ValueError):
+        return 0
+    return h if h > now else 0
+
+
+def _youtube(tg):
+    return any(str(t).endswith("youtube") for t in tg or [])
+
+
 def _decide_pinned(sched, d, now, targets_of, pins):
     """Posting gate on (sheet_gate.py, owner 2026-11-07): only videos the Posting Review
     sheet lets post, each at ITS sheet slot. pins: {item_id: slot epoch}. No catch-up:
@@ -303,7 +390,7 @@ def _decide_pinned(sched, d, now, targets_of, pins):
     due = []
     for iid, at in pins.items():
         x = by_id.get(iid)
-        if not x or at <= since or now < at - lead or now >= at:
+        if not x or at <= since or now < upload_opens(sched, at) or now >= at:
             continue
         loc = _local(at, tzname)
         day, slot = loc.strftime("%Y-%m-%d"), loc.strftime("%H:%M")
@@ -317,6 +404,10 @@ def _decide_pinned(sched, d, now, targets_of, pins):
     if now > at - min_lead:
         return {"action": "missed", "slot": slot, "day": day, "publish_at": at, "item": x,
                 "why": f"too late to upload {x['project']} ahead for {slot}; it moves to the next free slot"}
+    hold = youtube_hold(d, now)
+    if hold and _youtube(targets_of(x)):
+        return {"action": "wait", "slot": slot, "day": day,
+                "why": f"Upload-Post's shared YouTube upload limit is used up until {_label(hold, tzname)}"}
     blocked, earlier = has_unposted_earlier_chapter(x, d["items"])
     if blocked:
         return {"action": "skip", "slot": slot, "day": day,
@@ -370,7 +461,7 @@ def decide(sched, d, now, targets_of, pins=None):
         done = set((d.get("slots_done") or {}).get(dstr, {}))
         for t in _hour_times(sched):
             at = _slot_epoch(day, t, tz)
-            if t in done or at <= since or now < at - lead or now >= at:
+            if t in done or at <= since or now < upload_opens(sched, at) or now >= at:
                 continue            # not open yet, or already gone by: never posted late
             open_slots.append((at, dstr, t))
     if not open_slots:
@@ -396,6 +487,8 @@ def decide(sched, d, now, targets_of, pins=None):
         return {"action": "skip", "slot": slot, "day": day,
                 "why": "the queue is empty" + (f" (posted to {', '.join(sorted(chan_done))})" if chan_done else "")}
     waiting = False
+    hold = youtube_hold(d, now)
+    held = False
     for x in queued:
         # Chapter Sequential Guard: Chapter 25 cannot be posted before Chapter 23 or 24
         blocked, earlier = has_unposted_earlier_chapter(x, d["items"])
@@ -406,6 +499,9 @@ def decide(sched, d, now, targets_of, pins=None):
             continue
         if any(t in chan_done for t in tg):
             continue                # this channel already has its video for this slot
+        if hold and _youtube(tg):
+            held = True             # the shared YouTube allowance is used up: the slot is not spent
+            continue
         if any(t in busy for t in tg):
             waiting = True          # one video per channel at a time
             continue
@@ -414,6 +510,10 @@ def decide(sched, d, now, targets_of, pins=None):
     if waiting:
         return {"action": "wait", "slot": slot, "day": day,
                 "why": f"{slot} slot: another video is still uploading to this channel"}
+    if held:
+        return {"action": "wait", "slot": slot, "day": day,
+                "why": f"{slot} slot: Upload-Post's shared YouTube upload limit is used up until "
+                       f"{_label(hold, sched.get('tz'))}"}
     if chan_done:
         return {"action": "skip", "slot": slot, "day": day,
                 "why": f"{slot} slot: posted to {', '.join(sorted(chan_done))}; no other channel has a video "
@@ -496,6 +596,7 @@ def planned(sched, d, now, targets_of, days=21, pins=None):
     remaining = [x for x in d["items"] if x["status"] == "queued"]
     tg_cache = {x["id"]: targets_of(x) for x in remaining}
     _lead, min_lead = _leads(sched)
+    hold = youtube_hold(d, now)
     out = {}
     for add in range(days):
         day = (loc + timedelta(days=add)).date()
@@ -507,6 +608,8 @@ def planned(sched, d, now, targets_of, days=21, pins=None):
             at = _slot_epoch(day, t, tz)
             if now > at - min_lead:
                 continue            # too late to upload ahead: never posts between slots
+            if hold and hold > at - min_lead:
+                continue            # the shared YouTube allowance comes back too late for it
             # one video per channel per slot (owner, 2026-12-15: two channels)
             chans = set(slot_channels_done(d, dstr, t))
             for x in list(remaining):
