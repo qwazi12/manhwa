@@ -2815,3 +2815,8 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Held each with POST /api/review status sent_back + note (nothing deleted; queue rows removed; auto-approve ignores sent_back). Verified /api/studio queue = [] → Fri Dec 25 / Sat Dec 26 slots are empty.
 - Cause: AUTO_APPEND_MODE unset → "cumulative" (owner brief 2026-11-13). "fresh" mode already exists (starts after last posted chapter; AUTO_APPEND_MIN default 7). No code change needed; switching is a Railway env change → asked owner for a yes. Until switched, cumulative mode can extend the held merges again (e.g. 99-106) when new chapters render.
 - New chapters 105/88/107/212/102/378/116 stay marked merged into the held ranges; fresh mode counts them (held ranges are pending, not approved) and retires the held range when the next merge builds.
+
+### 2026-12-24 ~17:30 ET — Always-post rule vs no-repeats: no non-repeat merged video exists
+- Owner (via other session, verbatim): "We should always be posting videos, if something can't be posted there are other videos that should post in its place ... There should be a checker too".
+- Checked supply: /api/auto-append shows no series with a buildable non-repeat merge; Ready = 0; review = singles only (Fog Land 50, Regressor 42, Sashimi 94). Only non-repeat videos are single chapters: Flamingo 105/107/102/378, Heron 88/212/116 + those 3. Merged-only rule blocks them → tonight 10 PM and Fri slots stay empty pending owner choice.
+- Checker: session cron fa95dae9 (37 9,14,21 * * *) checks next slot per channel and last slot went public; swaps only within limits. Server-side watchdog would need code + deploy (not started).
