@@ -2774,3 +2774,8 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
   - FV 361-377 had qstatus failed with the OLD Haiku spoiler error (3 PM slot ran before 1892e3b went live); requeued (qid 44584647d4) so the 10 PM Flamingo slot runs the new Sonnet check. Verify next pass.
   - End screens: all 16 Heron videos done (1 video + subscribe). Heron fallback = Ultimate Shut-in 92-98 Xrn9tTse414 (130 views); its own -> Green Skin 1-15 ccI9qXZzcss (95); Chronicles 86 -> 87. Flamingo: 3 done earlier, the rest left for next passes. Studio tip: the template grid's first tile is "Import from latest video" once any end screen exists; then pick the video via Choose specific video and find the option by title.
   - SEO: no new suggestions beyond earlier list; no posted titles/descriptions edited.
+- 2026-12-23 22:53 ET post-slot pass (cron):
+  - 10 PM slot posted Lazy Lord 149-155 (Heron, bD-0feGKSDA) and Simulated Path 99-104 (Flamingo, EhdzVmt3P8k); both already have A/B tests set while scheduled (status running in /api/abtest). A/B queue todo 0.
+  - Fated Villain 361-377 did NOT post at 10 PM: Flamingo's slot went to Simulated Path; FV is queued (no error) and planned for Thu Dec 24 10:00 AM ET, where the new Sonnet check runs.
+  - Chrome extension not connected (2 tries): could not confirm Lazy Lord / Simulated Path tests show Running in Studio, and did no end screens. Left: those 2 checks + 63 Flamingo end screens (+ end screens for the 2 new videos; switch Lazy Lord 149-155's earlier part and Simulated Path's earlier parts to point to them).
+  - SEO: no posted titles/descriptions edited; no deploys.
