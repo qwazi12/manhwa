@@ -2822,3 +2822,13 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Checker: session cron fa95dae9 (37 9,14,21 * * *) checks next slot per channel and last slot went public; swaps only within limits. Server-side watchdog would need code + deploy (not started).
 - 2026-12-24 22:07 ET checker: 10 PM slot missed on both channels (queue empty; 7 repeat merges held; only singles exist — owner's choice on merge mode pending). Last post FV 361-377. No swap possible within limits.
 - 2026-12-24 22:2x ET post-slot pass: nothing posted at 10 PM (queue empty); A/B todo 0; no end screens to set; no SEO edits.
+
+### 2026-12-25 ~03:15 ET — Nightly hand-script pass: 20 written
+- Chapter rule applied: writable 169 (continuations 113, new-series latest-5 56), skipped: behind posted 38, outside latest 5 108, blocked 4, paused 15 (never written or deleted).
+- Prepared (free) new series' latest 5: Nano Machine 339-343, Myst Might Mayhem 126-130, Solo Max Level Newbie 286-290, Eleceed 413-417, Barbarian 161-165 (all OK). Mad Demon 222-225 (+221) prepared but only 1 panel each → broken source, not written.
+- Written (20, all accepted 1st try): Talent 156 6625f91004db, Heavenly Demon 213 88cde489c4c0, Sim Path 106 7bc7c439620d, Shepherd 46 1ca0f8dd441e, Martial King 165 c4ad82460a05, Lazy Lord 156 dc387af8cc59, Murim Lord 120 247758ca0390, Fist King 59 79a0016d4663, Space Marine 8 f321c7c18420, Wandering Knight 7 23560501ed67, Necromancer 5 27093883d079, Chronicles 89 378743cd2dc2, Dungeon Cleaning 166 fc2aec7b1b87, Hero Killer 288 c05e030dbe04, Extras 126 cc0536f0cc94, ORV 319 d71ef4ab41ce, Mercenary 108 729eece29b70, Stellar 140 a7fc7a6a9e91, Murim Psychopath 54 b5b9b2343cf4, Shut-In 99 3dc6df056691. At check: 11 made, rest voicing or held (max 4 at once). Voice spend $1.36 of $15.
+- Space Marine 7 resent once (38e5a2259c1f); no board again → still failing, needs a look.
+- Review doubts: Martial King 165 invented name "Gerard"; ORV 319 sickbed woman guessed Han Sooyoung; Mercenary 108 guessed Amanda; Lazy Lord 156 card says Ep 154, Dungeon 166 card says Ep 165 (continuity OK per story_so_far); Extras 126 had empty story_so_far; Fist King 59 tilted panels 006/048/049 unturned.
+- Spot-check Sim Path 106 vs page002_panel_005: lines match the panel, past tense story. OK.
+- Cumulative mode built Sim Path 99-106 (repeat) → held sent_back. Heavenly Demon 207-213 about to build. One-shot guard c42ed6be at 09:12 holds any repeats before 10 AM. Merge-mode choice still pending owner.
+- Backlog left: ~149 writable.
