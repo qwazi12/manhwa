@@ -2821,3 +2821,4 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Checked supply: /api/auto-append shows no series with a buildable non-repeat merge; Ready = 0; review = singles only (Fog Land 50, Regressor 42, Sashimi 94). Only non-repeat videos are single chapters: Flamingo 105/107/102/378, Heron 88/212/116 + those 3. Merged-only rule blocks them → tonight 10 PM and Fri slots stay empty pending owner choice.
 - Checker: session cron fa95dae9 (37 9,14,21 * * *) checks next slot per channel and last slot went public; swaps only within limits. Server-side watchdog would need code + deploy (not started).
 - 2026-12-24 22:07 ET checker: 10 PM slot missed on both channels (queue empty; 7 repeat merges held; only singles exist — owner's choice on merge mode pending). Last post FV 361-377. No swap possible within limits.
+- 2026-12-24 22:2x ET post-slot pass: nothing posted at 10 PM (queue empty); A/B todo 0; no end screens to set; no SEO edits.
