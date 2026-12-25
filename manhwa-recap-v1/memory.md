@@ -2832,3 +2832,9 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Spot-check Sim Path 106 vs page002_panel_005: lines match the panel, past tense story. OK.
 - Cumulative mode built Sim Path 99-106 (repeat) → held sent_back. Heavenly Demon 207-213 about to build. One-shot guard c42ed6be at 09:12 holds any repeats before 10 AM. Merge-mode choice still pending owner.
 - Backlog left: ~149 writable.
+
+### 2026-12-25 09:10 ET — owner chose growing videos (option 2)
+- Owner: "2" / "We need to be posting in the manner we were previously" / "New chapters added to the previous posted video and sent out". Cumulative mode stays (AUTO_APPEND_MODE unset = cumulative); no setting change.
+- Released the 5 held merges via POST /api/review approved: Sim Path 99-106, Blinker 98-107, Death Knight 88-102, Fated Villain 361-378 (Flamingo), Absolute Regression 109-116 (Heron). Queue now Flamingo Sat 10AM/3PM/10PM + Sun 10AM; Heron Sat-Tue (12 items).
+- Cancelled the 9:12 repeat-guard cron c42ed6be.
+- Found: the studio had already uploaded today's slots overnight: Heron 10AM Heavenly Demon 207-213, 3PM Fist King 52-59, 10PM Shepherd 40-46; Flamingo 10AM Martial King 152-165, 3PM Talent 147-156. Flamingo 10 PM Dec 25 is empty (planner logged "no other channel has a video" before the release; next Flamingo label is Sat 10AM).
