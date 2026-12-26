@@ -1917,6 +1917,34 @@ def _posting_checks(pdir, name, md):
     return ""
 
 
+def _channel_brand(pdir):
+    """(title suffix, brand hashtag) for the channel this series posts to
+    (owner 2026-12-26: Heron videos went out as "... | Flamingo Recap" with
+    #FlamingoRecap). A channel's branding.title_suffix wins; the default
+    channel (Flamingo) keeps its old brand; any other channel without one
+    gets none — never another channel's name. Unknown/broken registry: the
+    old Flamingo brand, as before."""
+    import channels as _ch
+    legacy = (" | Flamingo Recap", "#FlamingoRecap")
+    try:
+        reg = _channel_registry()
+        if reg.get("implicit"):
+            return legacy
+        tg = set(_channel_targets(pdir) or [])
+        c = next((c for c in reg.get("channels") or [] if tg & set(c.get("targets") or [])), None)
+    except Exception:  # noqa — keep the old behaviour when the channel is unknown
+        return legacy
+    if not c:
+        return legacy
+    suf = ((c.get("branding") or {}).get("title_suffix") or "").strip()
+    if suf:
+        suf = " " + suf if suf.startswith("|") else " | " + suf
+        return suf, "#" + re.sub(r"[^A-Za-z0-9]", "", suf.lstrip(" |"))
+    if c.get("id") == reg.get("default_channel"):
+        return legacy
+    return "", ""
+
+
 def _channel_targets(pdir):
     """Upload targets of the channel this chapter's series belongs to; [] when
     there is no saved registry (the studio default then applies, as before).
@@ -1961,7 +1989,7 @@ def _publish_defaults_base(pdir):
         else:
             try:
                 genre = (sp.get("genre") if sp else [""])[0] if sp else ""
-                rtitle = _rc.title(series, start, end, 0, genre)[0]
+                rtitle = _rc.title(series, start, end, 0, genre, suffix=_channel_brand(pdir)[0])[0]
             except Exception:
                 rtitle = f"{series} Chapter {ch_label}"
 
@@ -3988,7 +4016,8 @@ def _description_from_blocks(pdir, md, rec, variant=""):
                      prev_url=_published_video_url(_chapter_project(sid, n - 1) if n else None),
                      next_url=_published_video_url(_chapter_project(sid, n + 1) if n is not None else None),
                      footer=_studio.load().get("description_footer") or "",
-                     hashtags=_cseo.hashtags(pack.get("title_en") or series, pack, extra=rec.get("hashtags") or []),
+                     hashtags=_cseo.hashtags(pack.get("title_en") or series, pack, extra=rec.get("hashtags") or [],
+                                             brand=_channel_brand(pdir)[1]),
                      limit=YT_DESC_MAX)
     return text, _db.summary_from(summ)
 
@@ -4167,7 +4196,7 @@ def api_range_plan(body: RangeIn):
         except Exception:
             pass
     genre = (pack.get("genre") or [""])[0]
-    t, dropped = _rc.title(series, start, end, secs, genre)
+    t, dropped = _rc.title(series, start, end, secs, genre, suffix=_channel_brand(_p)[0])
     return {"series_id": sid, "chapters_start": start, "chapters_end": end,
             "chapters": [n for n, _c, _x in pl["chapters"]], "missing": pl["missing"],
             "title": t, "title_chars": len(t), "dropped": dropped, "seconds": round(secs, 1),
@@ -4300,7 +4329,7 @@ def api_range_build(body: RangeIn):
                 t = _apply_title_template(sp["title_template"], f"{a}-{b}")
             else:
                 genre = (sp.get("genre") or pack.get("genre") or [""])[0]
-                t, _d = _rc.title(series, a, b, secs, genre)
+                t, _d = _rc.title(series, a, b, secs, genre, suffix=_channel_brand(rdir)[0])
 
             # 2. Description: Series template with chapter timestamps embedded
             ts_lines = []
@@ -4325,7 +4354,7 @@ def api_range_build(body: RangeIn):
                                  # 5 or fewer chapters got none — ORV 309-311 had no timestamps)
                                  arcs=_rc.arcs(marks, every=1),
                                  footer=sp.get("description_footer") or _studio.load().get("description_footer") or "",
-                                 hashtags=_cseo.hashtags(series, {**pack, **sp}),
+                                 hashtags=_cseo.hashtags(series, {**pack, **sp}, brand=_channel_brand(rdir)[1]),
                                  limit=YT_DESC_MAX)
 
             # 3. Tags: Apply user's saved series default tags

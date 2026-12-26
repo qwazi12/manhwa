@@ -28,17 +28,19 @@ def duration_label(seconds):
     return max(1, int(round((seconds or 0) / 3600.0)))
 
 
-def title(series, start, end, seconds=0, genre="", year=None, limit=LIMIT):
+def title(series, start, end, seconds=0, genre="", year=None, limit=LIMIT, suffix=" | Flamingo Recap"):
     """Default merged-video title, from the two integers (owner, 2026-10-12):
     "[a-b] {Series} Chapters a-b | Flamingo Recap" — no "Full 1H", no
     "| Manhwa Recap | Best Manhwa {Year}" tail. A series with a locked hook
     gets "[a-b] {hook} — {Series} | Flamingo Recap" from chapter_seo instead.
-    Returns (title, dropped_parts). seconds/genre/year are kept for callers."""
+    Returns (title, dropped_parts). seconds/genre/year are kept for callers.
+    suffix (2026-12-26): the channel's ending; "" for a channel with no brand
+    suffix (Heron), so its videos never carry another channel's name."""
     start, end = int(start), int(end)
-    t = f"[{start}-{end}] {series} Chapters {start}-{end} | Flamingo Recap"
+    t = f"[{start}-{end}] {series} Chapters {start}-{end}{suffix or ''}"
     dropped = []
-    if len(t) > limit:
-        t, dropped = f"[{start}-{end}] {series} Chapters {start}-{end}", ["| Flamingo Recap"]
+    if len(t) > limit and suffix:
+        t, dropped = f"[{start}-{end}] {series} Chapters {start}-{end}", [suffix.strip()]
     if len(t) > limit:
         t, dropped = f"[{start}-{end}] {series}"[:limit], dropped + [f"Chapters {start}-{end}"]
     return t, dropped

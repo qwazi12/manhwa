@@ -222,14 +222,15 @@ def _clean_tag(h):
     return "#" + re.sub(r"[^\w]", "", str(h or "").lstrip("#"))
 
 
-def hashtags(series, pack=None, extra=(), shorts=False, limit=HASHTAG_MAX):
+def hashtags(series, pack=None, extra=(), shorts=False, limit=HASHTAG_MAX, brand=HASHTAG_BRAND):
     """HEAD_RULES_20261107 (owner, Nov 7): up to 10, in this order:
     #SeriesName #ManhwaRecap #AltTitle #AltTitle2 #MainCharacter #Genre
     #Manhwa #MangaRecap #WebtoonRecap #FlamingoRecap. With no English
     alternate title the main character is third. Further genres and `extra`
     fill any room before the brand tag, which is always kept last. Shorts keep
     #shorts inside the 10 (fourth). Only the series' own names and genres:
-    never another channel's name."""
+    never another channel's name. brand (2026-12-26): the channel's own tag;
+    "" for a channel without one (Heron) — no brand tag at all."""
     pack = pack or {}
     first = "#" + hashtag_for(pack.get("series_name_en") or series)
     own = {w for w in re.findall(r"[a-z]{3,}", (pack.get("series_name_en") or series or "").lower())}
@@ -251,10 +252,10 @@ def hashtags(series, pack=None, extra=(), shorts=False, limit=HASHTAG_MAX):
         if len(h) > 1 and h.lower() not in seen:
             seen.add(h.lower())
             out.append(h)
-    out = out[:limit - 1 - (1 if shorts else 0)]
+    out = out[:limit - (1 if brand else 0) - (1 if shorts else 0)]
     if shorts:
         out.insert(min(3, len(out)), "#shorts")
-    return out + [HASHTAG_BRAND]
+    return out + ([brand] if brand else [])
 
 
 def cap_hashtags(text, n):
