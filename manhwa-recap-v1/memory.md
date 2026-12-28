@@ -2866,3 +2866,5 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - A/B (title+thumbnail, 3 pairs, all thumbnails viewed first; Studio showed Running; marked via /api/abtest/mark): Murim Login 248-258 fQBccyLXleY, Ragnarok 74-78 riztII06rJ8 (Flamingo); Lazy Lord 149-157 fc615MVhMfI, Hero Killer 286-290 tBpy225GxPE, ORV 309-319 tEyS8wfs9pk (Heron). Sim Path 99-109 348AFJUlwzA already running (launchd-abtest). Chronicles KcTufif-IXM confirmed Running.
 - End screens: new videos -> fallback (Flamingo vQKoGeoaW9c, Heron Xrn9tTse414): riztII06rJ8, fQBccyLXleY, 348AFJUlwzA, fc615MVhMfI, tBpy225GxPE, tEyS8wfs9pk. Earlier parts switched to next part: a7GjjTLzRX0->fQBccyLXleY, RyFLIDHWDDw->348AFJUlwzA, bD-0feGKSDA->fc615MVhMfI, BJ_nEMmfsPU->tBpy225GxPE. ORV earlier parts are private on Flamingo: skipped. Tracker endscreens.json (100 videos).
 - No posted titles/descriptions edited. Flamingo still has nothing queued for Mon Dec 28.
+
+- 2026-12-28 03:53Z post-slot recheck (agent): A/B queue empty; all 10 latest posted videos have end screens; nothing new since the pass above. Flamingo Mon Dec 28 slots still empty.
