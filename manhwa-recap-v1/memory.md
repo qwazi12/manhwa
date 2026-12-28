@@ -2878,3 +2878,7 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - Swordmaster's Youngest Son 222-226 merge attempted via /api/ranges/build: refused, 224-226 not rendered yet. Retry once renders finish.
 - Restarted-series story_so_far was empty for Zenith 118 and SYS 225/226; writers continued from previous handover.json files.
 - Backlog left: ~141 writable (most are new series' latest 5); skipped by chapter rule 129 (+10 Overgeared ch1-10); behind posted 43; blocked 4; paused 0. Space Marine 7 still in failed "sent" state.
+
+### 2026-12-28 10:24 ET — pre-slot check (10 AM passed / 3 PM next)
+- 10 AM went public on both: Murim Psychopath 44-55 (Heron, DKIUbaUKm-8), Blinker 98-108 (Flamingo, lrEHpISe4Og) — oEmbed 200. Heron 3 PM (Wandering Knight 1-9) and 10 PM (Regressed Mercenary 103-108) already uploaded+scheduled; 15 more Heron queued.
+- Flamingo had nothing for 3 PM/10 PM: SYS 224-226 had finished rendering, so built merges via /api/ranges/build: swordmasters-youngest-son_ch222-226 and childhood-friend-of-the-zenith_ch116-119 (new chapters only, owner-restarted series). Studio auto-approve queued both on mk:youtube by 10:24. Overgeared 349-353 still blocked on ch350 render (seg 50 < 0.8s), awaiting owner OK for repair_slices.
