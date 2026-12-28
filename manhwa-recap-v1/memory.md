@@ -2868,3 +2868,13 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - No posted titles/descriptions edited. Flamingo still has nothing queued for Mon Dec 28.
 
 - 2026-12-28 03:53Z post-slot recheck (agent): A/B queue empty; all 10 latest posted videos have end screens; nothing new since the pass above. Flamingo Mon Dec 28 slots still empty.
+
+### 2026-12-28 — daily hand-script pass (agent)
+- 20 chapters written, all accepted first try (hand-over job ids): Flamingo — Blinker 108 915a35742b11, Overgeared 351 919e1ee21525 / 352 966e108bff50 / 353 da7ac22bcd5e, Swordmaster's Youngest Son 224 0e6500207ac9 / 225 3385d596f957 / 226 565498bf1b0f, Zenith 117 c6030a1b1e14 / 118 e64d1d24a5d1 / 119 6bd0ff6b52a4. Heron — Space Marine 11 5e3ba22dbb00, Wandering Knight 10 fa6be2c4e9de, Necromancer 8 220daeda0fb8, Hero Killer 291 adf33ee00ed9, Chronicles 92 893c9c6011e6, Heavenly Demon 216 bc2fbb8b42bb, Regressed Mercenary 109 4484719cd04b, Dungeon Cleaning 169 fe176051df0b, Mount Hua 190 0c817cd929f4, ORV 320 ba261ac3f843.
+- Order: Flamingo had only 1 continuation (Blinker), so its side of the alternation used the owner-restarted series (inside their latest-5 window), sequential per series. Overgeared_1-10 (separate source id) skipped: never start at ch1.
+- Spot-check: Hero Killer 291 lines vs panels 043/048/080/084 match; story narration, not captions.
+- Studio merged Hero Killer 286-291 on its own (queued Fri Jan 1 10 PM Heron).
+- FAILURE: Overgeared 350 render blocked (seg 50 is 0.658s, below the 0.8s floor). Fix is POST /api/storyboard/repair_slices, which acts on the studio's ACTIVE project, so not run; needs owner OK. Blocks the Overgeared 349-353 merge.
+- Swordmaster's Youngest Son 222-226 merge attempted via /api/ranges/build: refused, 224-226 not rendered yet. Retry once renders finish.
+- Restarted-series story_so_far was empty for Zenith 118 and SYS 225/226; writers continued from previous handover.json files.
+- Backlog left: ~141 writable (most are new series' latest 5); skipped by chapter rule 129 (+10 Overgeared ch1-10); behind posted 43; blocked 4; paused 0. Space Marine 7 still in failed "sent" state.
