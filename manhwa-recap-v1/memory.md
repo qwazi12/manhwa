@@ -2909,3 +2909,4 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 
 - 2026-12-29 15:07 ET pre-slot check (3 PM): posting schedule still OFF per owner; no 3 PM posts on either channel (intended). The 6 stopped videos are still private (oEmbed 403); Ragnarok riztlI06rJ8 is gone (404). Queue 13, ready 0, review 25; no Ragnarok in queue. Nothing swapped.
 - 2026-12-29 ~15:10 ET post-slot pass: posting OFF per owner, nothing new public. A/B todo = the same 6 private videos (oEmbed 403), skipped (tests need public). No end screens changed. No SEO edits.
+- 2026-12-29 pre-slot check (10 PM): posting schedule still OFF per owner; 10 PM slots left empty on both channels by design. 6 stopped videos still private. Nothing swapped.
