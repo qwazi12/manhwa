@@ -2921,3 +2921,4 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - 2026-12-30 15:07 ET pre-slot check (3 PM): posting still OFF per owner; nothing posted since 12-29; queue 13 (12 Heron, 1 Flamingo), no warnings; 6 stopped videos still private. No swaps.
 - 2026-12-30 post-slot pass (3 PM): posting OFF; A/B todo = same 6 private videos (403), skipped; no new posts, no end-screen or SEO changes.
 - 2026-12-30 22:07 ET pre-slot check (10 PM): posting still OFF per owner; nothing posted since 12-29; queue 13 (12 Heron, 1 Flamingo), no warnings; 6 stopped videos still private. No swaps.
+- 2026-12-30 post-slot pass (10 PM): posting OFF; A/B todo = same 6 private videos, skipped; no new posts, no end-screen or SEO changes.
