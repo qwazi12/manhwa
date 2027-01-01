@@ -2933,3 +2933,4 @@ FLAMINGO_SERIES/QUEUE/POSTED_20261107.csv in ops/exports (23/9/31 rows, md5 ok).
 - 2027-01-01 10:07 ET pre-slot check (10 AM): posting still OFF per owner; nothing posted since 12-29; queue 13 (12 Heron, 1 Flamingo), no warnings; no swaps. Railway disk 90.4%, 4.4 GB free (up from 1.07 GB overnight, freed by the studio itself).
 - 2027-01-01 post-slot pass (10 AM): posting OFF, nothing new public; A/B todo = same 6 private videos (403), skipped; no end-screen or SEO changes.
 - 2027-01-01 15:07 ET pre-slot check (3 PM): posting still OFF per owner; nothing posted since 12-29; queue 13 (12 Heron, 1 Flamingo), no warnings; no swaps. Disk 90.4%, 4.4 GB free.
+- 2027-01-01 post-slot pass (3 PM): posting OFF, nothing new public; A/B todo = same 6 private videos (403), skipped; no end-screen or SEO changes.
